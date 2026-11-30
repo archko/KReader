@@ -1,7 +1,12 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.ExperimentalKotlinGradlePluginApi
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import java.util.Locale
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+import java.util.zip.ZipOutputStream
 
 plugins {
     alias(libs.plugins.kotlinMultiplatform)
@@ -9,6 +14,39 @@ plugins {
     alias(libs.plugins.composeMultiplatform)
     alias(libs.plugins.composeCompiler)
     alias(libs.plugins.kotlinxSerialization)
+}
+
+val desktopOsName = System.getProperty("os.name").lowercase(Locale.getDefault())
+val isMacDesktop = desktopOsName.contains("mac")
+val isWindowsDesktop = desktopOsName.contains("win")
+val desktopCurrentArch = System.getProperty("os.arch").lowercase(Locale.getDefault())
+val desktopArchToken = if (desktopCurrentArch.contains("aarch64") || desktopCurrentArch.contains("arm64")) "arm64" else "x64"
+val desktopTargetArch = providers.gradleProperty("target.arch").orNull
+    ?: providers.environmentVariable("TARGET_ARCH").orNull
+val targetPlatformDir = when {
+    isMacDesktop -> when {
+        desktopTargetArch in listOf("x64", "intel") -> "macos-x64"
+        desktopTargetArch in listOf("aarch64", "arm64", "arm") -> "macos-aarch64"
+        desktopCurrentArch.contains("aarch64") || desktopCurrentArch.contains("arm64") -> "macos-aarch64"
+        else -> "macos-x64"
+    }
+    isWindowsDesktop -> "windows-64"
+    else -> "linux-x64"
+}
+val sqliteNativeDir = when {
+    isMacDesktop -> if (desktopArchToken == "arm64") "osx_arm64" else "osx_x64"
+    isWindowsDesktop -> "windows_x64"
+    else -> if (desktopArchToken == "arm64") "linux_arm64" else "linux_x64"
+}
+val jnaNativeDir = when {
+    isMacDesktop -> if (desktopArchToken == "arm64") "darwin-aarch64" else "darwin-x86-64"
+    isWindowsDesktop -> "win32-x86-64"
+    else -> if (desktopArchToken == "arm64") "linux-aarch64" else "linux-x86-64"
+}
+val jnaFallbackDir = when {
+    isMacDesktop -> "darwin"
+    isWindowsDesktop -> "win32-x86"
+    else -> "linux"
 }
 
 kotlin {
@@ -125,7 +163,7 @@ val extractNativeLibs by tasks.registering(Copy::class) {
     from({
         configurations.getByName("desktopRuntimeClasspath").map { zipTree(it) }
     }) {
-        include("macos-aarch64/**", "macos-x64/**", "linux-x64/**", "windows-64/**")
+        include("$targetPlatformDir/**")
     }
     into(layout.buildDirectory.dir("nativeLibs"))
     outputs.dir(layout.buildDirectory.dir("nativeLibs"))
@@ -134,24 +172,11 @@ val extractNativeLibs by tasks.registering(Copy::class) {
 compose.desktop {
     application {
         mainClass = "com.archko.reader.viewer.MainKt"
-        
-        val osName = System.getProperty("os.name").lowercase(Locale.getDefault())
-        val currentArch = System.getProperty("os.arch").lowercase(Locale.getDefault())
-        val targetArch = project.findProperty("target.arch")?.toString()
-            ?: System.getProperty("target.arch")
-            ?: System.getenv("TARGET_ARCH")
-            
-        val archDir = when {
-            targetArch in listOf("x64", "intel") -> "macos-x64"
-            targetArch in listOf("aarch64", "arm64", "arm") -> "macos-aarch64"
-            currentArch.contains("aarch64") || currentArch.contains("arm64") -> "macos-aarch64"
-            else -> "macos-x64"
-        }
-            
-        if (osName.contains("mac")) {
-            jvmArgs += listOf("-Djava.library.path=\$APPDIR/../Resources/$archDir")
-        } else if (osName.contains("win")) {
-            jvmArgs += listOf("-Djava.library.path=\$APPDIR/windows-x64")
+
+        if (isMacDesktop) {
+            jvmArgs += listOf("-Djava.library.path=\$APPDIR/../Resources/$targetPlatformDir")
+        } else if (isWindowsDesktop) {
+            jvmArgs += listOf("-Djava.library.path=\$APPDIR/$targetPlatformDir")
         }
 
         nativeDistributions {
@@ -237,63 +262,51 @@ tasks.withType<Jar> {
 
 tasks.register<Copy>("copyNativeLibs") {
     dependsOn("extractNativeLibs")
-    
-    val osName = System.getProperty("os.name").lowercase(Locale.getDefault())
-    val currentArch = System.getProperty("os.arch").lowercase(Locale.getDefault())
-    val targetArch = project.findProperty("target.arch")?.toString()
-        ?: System.getProperty("target.arch")
-        ?: System.getenv("TARGET_ARCH")
 
-    if (osName.contains("mac")) {
-        val archDir = when {
-            targetArch in listOf("x64", "intel") -> "macos-x64"
-            targetArch in listOf("aarch64", "arm64", "arm") -> "macos-aarch64"
-            currentArch.contains("aarch64") || currentArch.contains("arm64") -> "macos-aarch64"
-            else -> "macos-x64"
+    if (isMacDesktop) {
+        from(layout.buildDirectory.dir("nativeLibs/$targetPlatformDir")) {
+            into(targetPlatformDir)
         }
-        
-        from(layout.buildDirectory.dir("nativeLibs/$archDir")) {
-            into(archDir)
-        }
-        from("src/commonMain/resources/$archDir") {
+        from("src/commonMain/resources/$targetPlatformDir") {
             include("libmupdf_java64.dylib")
-            into(archDir)
+            into(targetPlatformDir)
         }
-        
+
         into(layout.buildDirectory.dir("compose/binaries/main/app/KReader.app/Contents/Resources"))
-        
+
         doFirst {
             val targetDir = layout.buildDirectory.dir("compose/binaries/main/app/KReader.app/Contents/Resources").get().asFile
             targetDir.mkdirs()
         }
-    } else if (osName.contains("win")) {
-        from(layout.buildDirectory.dir("nativeLibs/windows-64")) {
-            into("windows-64")
+    } else if (isWindowsDesktop) {
+        from(layout.buildDirectory.dir("nativeLibs/$targetPlatformDir")) {
+            into(targetPlatformDir)
         }
         into(layout.buildDirectory.dir("compose/binaries/main/app"))
-        
+
         doFirst {
             val targetDir = layout.buildDirectory.dir("compose/binaries/main/app").get().asFile
             targetDir.mkdirs()
         }
     }
-    
-    onlyIf { osName.contains("mac") || osName.contains("win") }
+
+    onlyIf { isMacDesktop || isWindowsDesktop }
+    finalizedBy("trimBundledNativeLibs")
 }
 
 // 确保在创建应用包时复制 dylib 文件
 tasks.matching { it.name == "createDistributable" || it.name == "prepareAppResources" }.configureEach {
-    finalizedBy("copyNativeLibs")
+    finalizedBy("copyNativeLibs", "trimBundledNativeLibs")
 }
 
 // 确保在打包 DMG 前复制了文件
 tasks.matching { it.name == "packageDmg" || it.name == "packageDistributionForCurrentOS" }.configureEach {
-    dependsOn("copyNativeLibs")
+    dependsOn("copyNativeLibs", "trimBundledNativeLibs")
 }
 
 // 为了确保文件被正确复制，也在相关任务后执行
 tasks.matching { it.name.contains("packageUberJar") || it.name.contains("runDistributable") }.configureEach {
-    finalizedBy("copyNativeLibs")
+    finalizedBy("copyNativeLibs", "trimBundledNativeLibs")
 }
 
 // 创建特定架构的构建任务
@@ -352,4 +365,133 @@ tasks.matching { it.name == "createDistributable" || it.name == "packageMsi" }.c
     if (System.getProperty("os.name").lowercase(Locale.getDefault()).contains("win")) {
         finalizedBy("copyWindowsFileAssociations")
     }
+}
+
+// 打包后只保留当前平台的原生库，避免同一份 dylib 同时出现在 JAR 和 Resources 中
+val bundledAppImageDir = layout.buildDirectory.dir("compose/binaries/main/app").get().asFile
+tasks.register("trimBundledNativeLibs") {
+    group = "distribution"
+    description = "Remove non-target and duplicated native libraries from the packaged app image"
+    mustRunAfter("copyNativeLibs")
+
+    doLast {
+        val appImageRoot = bundledAppImageDir
+        if (!appImageRoot.exists()) return@doLast
+
+        val libDir = appImageRoot.walkTopDown().firstOrNull { dir ->
+            dir.isDirectory && dir.listFiles()?.any { it.name.startsWith("composeApp-desktop-") } == true
+        } ?: return@doLast
+        val jars = libDir.listFiles { file -> file.isFile && file.name.endsWith(".jar") } ?: return@doLast
+
+        val platformDirPrefixes = listOf(
+            "linux-x64/", "linux-arm64/",
+            "macos-aarch64/", "macos-x64/",
+            "windows-64/", "windows-x64/"
+        )
+        val keptPlatformDirs = if (isMacDesktop || isWindowsDesktop) {
+            emptyList()
+        } else {
+            listOf("$targetPlatformDir/")
+        }
+
+        jars.forEach { jar ->
+            if (jarContainsAnyPrefix(jar, platformDirPrefixes)) {
+                trimJar(jar) { path ->
+                    platformDirPrefixes.any { path.startsWith(it) } &&
+                        keptPlatformDirs.none { path.startsWith(it) }
+                }
+            }
+        }
+
+        jars.filter { it.name.startsWith("sqlite-bundled-jvm-") }.forEach { jar ->
+            val keep = "natives/$sqliteNativeDir/"
+            if (jarContainsPrefix(jar, keep)) {
+                trimJar(jar) { path -> path.startsWith("natives/") && !path.startsWith(keep) }
+            }
+        }
+
+        val jnaKeeps = listOf("com/sun/jna/$jnaNativeDir/", "com/sun/jna/$jnaFallbackDir/")
+        jars.filter { it.name.startsWith("jna-") && !it.name.startsWith("jna-platform-") }.forEach { jar ->
+            if (jnaKeeps.any { jarContainsPrefix(jar, it) }) {
+                trimJar(jar) { path ->
+                    path.startsWith("com/sun/jna/") &&
+                        (path.endsWith(".dll") || path.endsWith(".so") ||
+                            path.endsWith(".jnilib") || path.endsWith(".dylib")) &&
+                        jnaKeeps.none { path.startsWith(it) }
+                }
+            }
+        }
+
+        val skikoNativeName = when {
+            isMacDesktop -> "libskiko-macos-$desktopArchToken.dylib"
+            isWindowsDesktop -> "skiko-windows-$desktopArchToken.dll"
+            else -> "libskiko-linux-$desktopArchToken.so"
+        }
+        if (libDir.resolve(skikoNativeName).exists()) {
+            jars.filter { it.name.startsWith("skiko-awt-runtime-") && it.name.endsWith(".jar") }
+                .forEach { jar -> jar.delete() }
+        }
+    }
+}
+
+fun jarContainsPrefix(jar: File, prefix: String): Boolean {
+    ZipFile(jar).use { zip ->
+        val entries = zip.entries()
+        while (entries.hasMoreElements()) {
+            if (entries.nextElement().name.startsWith(prefix)) return true
+        }
+    }
+    return false
+}
+
+fun jarContainsAnyPrefix(jar: File, prefixes: List<String>): Boolean {
+    ZipFile(jar).use { zip ->
+        val entries = zip.entries()
+        while (entries.hasMoreElements()) {
+            val name = entries.nextElement().name
+            if (prefixes.any { name.startsWith(it) }) return true
+        }
+    }
+    return false
+}
+
+fun jarContainsSignature(jar: File): Boolean {
+    ZipFile(jar).use { zip ->
+        val entries = zip.entries()
+        while (entries.hasMoreElements()) {
+            val name = entries.nextElement().name
+            if (name.startsWith("META-INF/") &&
+                (name.endsWith(".SF") || name.endsWith(".RSA") ||
+                    name.endsWith(".DSA") || name.endsWith(".EC"))
+            ) {
+                return true
+            }
+        }
+    }
+    return false
+}
+
+fun trimJar(jar: File, dropEntry: (String) -> Boolean) {
+    if (jarContainsSignature(jar)) return
+
+    val tmp = File(jar.parentFile, "${jar.name}.tmp")
+    val seen = HashSet<String>()
+    ZipFile(jar).use { zip ->
+        ZipOutputStream(tmp.outputStream().buffered()).use { out ->
+            val entries = zip.entries()
+            while (entries.hasMoreElements()) {
+                val entry = entries.nextElement()
+                if (!seen.add(entry.name) || dropEntry(entry.name)) continue
+
+                val target = ZipEntry(entry.name)
+                if (entry.time >= 0) target.time = entry.time
+                out.putNextEntry(target)
+                if (!entry.isDirectory) {
+                    zip.getInputStream(entry).use { it.copyTo(out) }
+                }
+                out.closeEntry()
+            }
+        }
+    }
+    Files.move(tmp.toPath(), jar.toPath(), StandardCopyOption.REPLACE_EXISTING)
 }
