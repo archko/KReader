@@ -341,12 +341,14 @@ private fun ToolbarContent(
                     }
                 }
 
-                IconButton(onClick = { onToggleReflow() }) {
-                    Icon(
-                        painter = painterResource(Res.drawable.ic_reflow),
-                        contentDescription = stringResource(Res.string.reflow),
-                        tint = if (isReflow) Color.Green else Color.White
-                    )
+                if (!FileTypeUtils.isReflowable(currentPath)) {
+                    IconButton(onClick = { onToggleReflow() }) {
+                        Icon(
+                            painter = painterResource(Res.drawable.ic_reflow),
+                            contentDescription = stringResource(Res.string.reflow),
+                            tint = if (isReflow) Color.Green else Color.White
+                        )
+                    }
                 }
 
                 if (FileTypeUtils.isReflowable(currentPath) && !isReflow) {

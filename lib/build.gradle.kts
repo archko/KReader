@@ -11,6 +11,31 @@ plugins {
     alias(libs.plugins.room)
 }
 
+val k2pdfoptClassifier: String = providers.gradleProperty("k2pdfopt.classifier").orNull
+    ?.takeIf { it.isNotBlank() }
+    ?: run {
+        val os = System.getProperty("os.name").lowercase()
+        val arch = System.getProperty("os.arch").lowercase()
+        val targetArch = providers.gradleProperty("target.arch").orNull
+            ?: providers.environmentVariable("TARGET_ARCH").orNull
+
+        val osName = when {
+            os.contains("mac") || os.contains("darwin") -> "macos"
+            os.contains("win") -> "windows"
+            else -> "linux"
+        }
+        val archName = when (targetArch) {
+            "x64", "intel" -> "x86_64"
+            "aarch64", "arm64", "arm" -> "arm64"
+            else -> when (arch) {
+                "aarch64", "arm64" -> "arm64"
+                "x86_64", "amd64" -> "x86_64"
+                else -> arch
+            }
+        }
+        "$osName-$archName"
+    }
+
 kotlin {
     jvmToolchain(21)
     explicitApi()
@@ -62,7 +87,11 @@ kotlin {
                 api(libs.mupdf.fitz)
                 api(libs.tiff.loader.jar)
                 implementation(libs.ktor.client.okhttp)
-                implementation(libs.k2pdfopt.desktop)
+                val k2pdfoptDesktop = libs.k2pdfopt.desktop.get()
+                implementation(
+                    "${k2pdfoptDesktop.module.group}:${k2pdfoptDesktop.module.name}:" +
+                        "${k2pdfoptDesktop.versionConstraint.requiredVersion}:$k2pdfoptClassifier"
+                )
             }
         }
     }
