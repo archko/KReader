@@ -102,7 +102,7 @@ public class PageViewState(
     public var currentSearchResultIndex: Int by mutableStateOf(-1)
         private set
 
-    private var preloadScreens: Float = 1.0f
+    private var preloadScreens: Float = 0.6f
     private val scanScratch = ArrayList<Page>(16)
     private val preloadScratch = ArrayList<Page>(16)
 
