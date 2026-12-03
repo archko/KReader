@@ -20,7 +20,7 @@ mupdfFitzAar = "1.28.1"
 mmkv = "2.4.1"
 core = "1.18.0"
 android-lifecycle = "2.10.0"
-tiff-loader = "1.1.7"
+arch-image = "1.1.8"
 jsoup = "1.22.2"
 crashreport = "4.1.9.3"
 reorderable = "3.1.0"
@@ -75,8 +75,13 @@ coil-kt-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.r
 coil-kt-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil" }
 coil-kt-ktor3 = { group = "io.coil-kt.coil3", name = "coil-network-ktor3", version.ref = "coil" }
 androidx-core = { group = "androidx.core", name = "core", version.ref = "core" }
-tiff-loader = { module = "com.archko.reader.image:library-android", version.ref = "tiff-loader" }
-tiff-loader-jar = { module = "com.archko.reader.image:tiff-desktop", version.ref = "tiff-loader" }
+tiff-loader = { module = "com.archko.reader.image:tiff-android", version.ref = "arch-image" }
+tiff-loader-jar = { module = "com.archko.reader.image:tiff-desktop", version.ref = "arch-image" }
+djvu-loader = { module = "com.archko.reader.image:djvu-android", version.ref = "arch-image" }
+djvu-loader-jar = { module = "com.archko.reader.image:djvu-desktop", version.ref = "arch-image" }
+mobi-loader = { module = "com.archko.reader.image:mobi-android", version.ref = "arch-image" }
+mobi-loader-jar = { module = "com.archko.reader.image:mobi-desktop", version.ref = "arch-image" }
+heif-loader-jar = { module = "com.archko.reader.image:heif-desktop", version.ref = "arch-image" }
 jsoup = { module = "org.jsoup:jsoup", version.ref = "jsoup" }
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }
 

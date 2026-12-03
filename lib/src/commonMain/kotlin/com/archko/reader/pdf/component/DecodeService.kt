@@ -27,8 +27,7 @@ public class DecodeService(
                 val task = synchronized(lock) {
                     val next = when {
                         pageQueue.isNotEmpty() -> pageQueue.removeFirst()
-                        // tile 任务后进先出：新任务对应当前视口，先解码旧的积压任务只会白费 CPU
-                        nodeQueue.isNotEmpty() -> nodeQueue.removeLast()
+                        nodeQueue.isNotEmpty() -> nodeQueue.removeFirst()
                         cropQueue.isNotEmpty() -> cropQueue.removeFirst()
                         else -> null
                     }
@@ -64,12 +63,30 @@ public class DecodeService(
      * 正在执行的任务不会被中断，由 decoder 层的锁保证串行。
      */
     public fun cancelPendingTasks() {
-        synchronized(lock) {
+        val cancelled = synchronized(lock) {
+            val tasks = ArrayList<DecodeTask>(
+                pageQueue.size +
+                    nodeQueue.size +
+                    cropQueue.size
+            )
+
+            tasks.addAll(pageQueue)
+            tasks.addAll(nodeQueue)
+            tasks.addAll(cropQueue)
+
             pageQueue.clear()
             nodeQueue.clear()
             cropQueue.clear()
             pendingJobs.clear()
+
             (lock as Object).notifyAll()
+
+            tasks
+        }
+
+        // 不要在 lock 内执行回调
+        cancelled.forEach { task ->
+            task.callback?.onFinish(task.pageIndex)
         }
     }
 
@@ -106,6 +123,7 @@ public class DecodeService(
         }
 
         try {
+            task.callback?.onStart(task.pageIndex)
             val bitmap = when (task.type) {
                 TaskType.PAGE -> decoder.decodePage(task)
                 TaskType.NODE -> decoder.decodeNode(task)
@@ -114,8 +132,16 @@ public class DecodeService(
                     null
                 }
             }
-            if (bitmap != null) {
-                task.callback?.onDecodeComplete(bitmap, task.type == TaskType.PAGE, null)
+            if (task.type != TaskType.CROP) {
+                task.callback?.onDecodeComplete(
+                    bitmap,
+                    task.type == TaskType.PAGE,
+                    if (bitmap == null) {
+                        IllegalStateException("Decode returned null")
+                    } else {
+                        null
+                    }
+                )
             }
         } catch (e: Exception) {
             task.callback?.onDecodeComplete(null, false, e)

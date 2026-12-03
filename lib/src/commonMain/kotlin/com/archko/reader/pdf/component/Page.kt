@@ -22,8 +22,17 @@ import kotlin.math.pow
 import kotlin.math.round
 
 /**
- * 页面：基础布局矩形（文档空间，不含 zoom）+ 内容几何 + 页内 LOD tile。
- * 页缩略图始终作为底层，当前档 tile 覆盖其上。
+ * 页面：
+ *
+ * 1. thumbnail 永远作为页面底图
+ * 2. 当前 LOD tile 覆盖 thumbnail
+ * 3. 只有发生 LOD 切换时，旧 LOD tile 才进入 fallback
+ * 4. 普通平移只增加/删除当前 LOD 的可见 tile，不产生 fallback
+ *
+ * 这里有一个非常重要的原则：
+ *      thumbnail != LOD fallback
+ * thumbnail 是页面稳定底图，不能关闭。
+ * fallback 只是缩放过程中旧 LOD 的临时高清过渡层。
  */
 public class Page internal constructor(
     private val pageViewState: PageViewState,
@@ -41,43 +50,84 @@ public class Page internal constructor(
     public val xOffset: Float get() = baseRect.left
     public val yOffset: Float get() = baseRect.top
 
+    // =========================================================
+    // LOD
+    // =========================================================
     private var currentLevel: Int = Int.MIN_VALUE
-    // key = tileKey(level,row,col)。放大后可见 tile 很多，线性扫描是 O(可见数 × 节点数)，
-    // 这里用 HashMap 让 findNode 变 O(1)。
+
+    /**
+     * 当前页面所有已经创建的 tile。
+     *
+     * key = tileKey(level,row,col)
+     */
     private val tileNodes = HashMap<Long, PageNode>()
+
+    /**
+     * 当前 viewport 真正需要绘制的 tile。
+     */
     private var visibleTiles: List<PageNode> = emptyList()
+
+    /**
+     * 只有 LOD 切换时才存在。
+     *
+     * 例如：
+     *
+     * level 3 -> level 5
+     * level 3 的已解码 tile 保留在这里，
+     * 等 level 5 的 tile 完成后再释放。
+     */
     private var fallbackTiles: List<PageNode> = emptyList()
 
-    // 上次计算出的可见 tile 范围，范围不变时不做任何重建
+    // =========================================================
+    // 当前可见 tile 范围缓存
+    // =========================================================
     private var lastColStart: Int = -1
     private var lastColEnd: Int = -1
     private var lastRowStart: Int = -1
     private var lastRowEnd: Int = -1
 
+    // =========================================================
+    // Thumbnail
+    // =========================================================
+
+    /**
+     * thumbnail 永远是最终底图。
+     *
+     * 不允许因为 visibleTiles 全部 READY 就把它关闭。
+     */
     private var thumbBitmap: BitmapState? by mutableStateOf(null)
     private val thumbLoading: AtomicBoolean = AtomicBoolean(false)
     private var thumbKey: String? = null
 
-    // 切边探测是否已完成（探测结果是无切边时也会置为 true）
+    // =========================================================
+    // Crop
+    // =========================================================
     internal var cropProbed: Boolean =
         !pageViewState.isCropEnabled() ||
-                pageViewState.cropMode != CropMode.AUTO ||
-                aPage.autoCropBounds != null
+            pageViewState.cropMode != CropMode.AUTO ||
+            aPage.autoCropBounds != null
 
     internal val isCropPending: Boolean
         get() = pageViewState.isCropEnabled() && !cropProbed
 
-    // 页面链接
+    // =========================================================
+    // Links
+    // =========================================================
     public var links: List<Hyperlink> by mutableStateOf(emptyList())
     private var linksLoaded = false
 
-    // 文本选择相关
+    // =========================================================
+    // Text selection
+    // =========================================================
     private var structuredText: StructuredText? = null
     private var textLoaded = false
     public var currentSelection: TextSelection? by mutableStateOf(null)
     private var isSelecting = false
     private var selectionStartPoint: Offset? = null
 
+    // =========================================================
+    // Layout
+    // =========================================================
     internal fun updateLayout(rect: Rect) {
         baseRect = rect
         resetVisibleRange()
@@ -90,17 +140,22 @@ public class Page internal constructor(
         lastRowEnd = -1
     }
 
+    // =========================================================
+    // Geometry
+    // =========================================================
     internal fun updateGeometry(newGeometry: PageGeometry, keepThumbnail: Boolean = false) {
         if (newGeometry == geometry) {
             return
         }
+
         releaseAllContent(releaseThumb = !keepThumbnail)
         geometry = newGeometry
         currentSelection = null
     }
 
     /**
-     * 切边开关变化：没有切边数据的页面需要重新探测，并清掉旧的未切边内容，避免先显示未切边页面。
+     * 切边开关变化。
+     * 没有切边数据时需要重新探测。
      */
     internal fun prepareForCropChange(mode: Int) {
         if (mode == CropMode.AUTO && aPage.autoCropBounds == null) {
@@ -111,6 +166,9 @@ public class Page internal constructor(
         }
     }
 
+    // =========================================================
+    // Tile geometry
+    // =========================================================
     private fun colsAt(level: Int): Int {
         val scale = textureScale(level)
         val target = if (geometry.width > geometry.height * 3f) {
@@ -118,6 +176,7 @@ public class Page internal constructor(
         } else {
             TILE_CONTENT_PX
         }
+
         return ceil(geometry.width * scale / target).toInt().coerceAtLeast(1)
     }
 
@@ -128,6 +187,7 @@ public class Page internal constructor(
         } else {
             TILE_CONTENT_PX
         }
+
         return ceil(geometry.height * scale / target).toInt().coerceAtLeast(1)
     }
 
@@ -137,80 +197,167 @@ public class Page internal constructor(
 
     internal fun levelFor(zoom: Float): Int {
         val vertical = pageViewState.orientation == Vertical || pageViewState.columnCount > 1
+
         val baseMain = if (vertical) baseRect.width else baseRect.height
         val contentMain = if (vertical) geometry.width else geometry.height
+
         if (baseMain <= 0f || contentMain <= 0f || zoom <= 0f) {
             return 0
         }
+
         val baseScale = baseMain / contentMain
         val needed = baseScale * zoom
+
         if (needed <= 0.0001f) {
             return MIN_TILE_LEVEL
         }
-        // 细档位：保证 textureScale 只略大于 needed，tile 在屏幕上接近 TILE_CONTENT_PX，
-        // 避免 2 的幂档位产生一堆 512px 的小 tile
+
         val level = ceil(log2(needed.toDouble()) * LEVEL_STEPS_PER_OCTAVE).toInt()
+
+        /*
+         * LOD hysteresis。
+         *
+         * 这个非常重要。
+         * zoom 在两个 level 边界附近抖动时，不要反复：
+         *
+         * level 3
+         * -> level 4
+         * -> level 3
+         * -> level 4
+         *
+         * 否则会不断创建 tile / 释放 tile / 解码。
+         */
         val current = currentLevel
         if (current != Int.MIN_VALUE) {
-            // 档位迟滞：缩放停在档位边界附近时沿用当前档位，避免来回重建整页 tile
             val currentScale = textureScale(current)
+
             if (needed <= currentScale * LEVEL_HYSTERESIS_BLUR &&
                 currentScale <= needed * LEVEL_HYSTERESIS_OVERSCALE
             ) {
                 return current
             }
         }
+
         return level.coerceIn(MIN_TILE_LEVEL, MAX_TILE_LEVEL)
     }
 
+    // =========================================================
+    // Visible tiles
+    // =========================================================
+
+    /**
+     * 更新当前页面可见 tile。
+     *
+     * 普通平移：
+     *      level 不变
+     *      ↓
+     *      只计算新的 row/col
+     *      ↓
+     *      不产生 fallback
+     *      不释放当前 LOD
+     *
+     * 缩放：
+     *      level 改变
+     *      ↓
+     *      当前已解码 tile -> fallback
+     *      ↓
+     *      创建新的 LOD
+     */
     internal fun updateVisibleTiles(visibleDoc: Rect, zoom: Float, request: Boolean): Boolean {
-        // 切边还没探测完时不要解码 tile：tile 是按未切边坐标算的，先显示出来会再闪一次
+        // -----------------------------------------------------
+        // Crop 尚未完成
+        // -----------------------------------------------------
         if (isCropPending) {
             val hadTiles = visibleTiles.isNotEmpty()
+
             if (hadTiles) {
                 releaseAllContent(releaseThumb = false)
             }
+
             return hadTiles
         }
-        if (baseRect.width <= 0f || baseRect.height <= 0f ||
-            visibleDoc.left >= baseRect.right || visibleDoc.right <= baseRect.left ||
-            visibleDoc.top >= baseRect.bottom || visibleDoc.bottom <= baseRect.top
+
+        // -----------------------------------------------------
+        // 页面不在 viewport
+        // -----------------------------------------------------
+        if (baseRect.width <= 0f ||
+            baseRect.height <= 0f ||
+            visibleDoc.left >= baseRect.right ||
+            visibleDoc.right <= baseRect.left ||
+            visibleDoc.top >= baseRect.bottom ||
+            visibleDoc.bottom <= baseRect.top
         ) {
             val hadTiles = visibleTiles.isNotEmpty()
             clearVisibleTiles()
             return hadTiles
         }
+
         val previousVisible = visibleTiles
 
-        // 档位只在真正请求解码时切换，捏合过程中沿用当前档位，避免逐帧重建
+        // =====================================================
+        // 1. 判断 LOD
+        // =====================================================
+
+        /*
+         * request == false：
+         * 普通拖动过程中不要因为每一帧 zoom 浮点变化就重新计算 LOD。
+         * request == true：
+         * 才允许根据 zoom 检查是否需要切换 LOD。
+         */
         val level = if (request || currentLevel == Int.MIN_VALUE) {
             levelFor(zoom)
         } else {
             currentLevel
         }
+
         val levelChanged = level != currentLevel
+
+        // =====================================================
+        // 2. LOD 改变
+        // =====================================================
         if (levelChanged) {
-            // 档位切换时把所有已解码的 tile 留作回滚底图，只释放未解码/已移除的节点。
-            // 旧实现只保留 oldVisible，其余已解码的离屏 tile 直接被 release，
-            // 放大翻页时新页只能靠缩略图顶着，块与块之间更容易露缝。
+            /*
+             * 只有这里产生 fallback。
+             * thumbnail 永远存在。
+             */
             releaseFallbackTiles()
+
             val retained = ArrayList<PageNode>(tileNodes.size)
+
+            /*
+             * 当前所有已经成功解码的 tile 都可以成为旧 LOD fallback。
+             *
+             * 未解码的 node 没必要留下。
+             */
             for (node in tileNodes.values) {
-                if (node.bitmap != null && !node.removed.get()) {
+                val bitmap = node.bitmap
+
+                if (bitmap != null && !bitmap.isRecycled() && !node.removed.get()) {
                     retained.add(node)
                 } else {
                     node.release()
                 }
             }
             fallbackTiles = retained
+
+            /*
+             * 新 LOD 使用新的 tileNodes。
+             *
+             * 旧 node 仍然被 fallbackTiles 持有，
+             * 所以不会被释放。
+             */
             tileNodes.clear()
             visibleTiles = emptyList()
             currentLevel = level
             resetVisibleRange()
         }
 
+        // =====================================================
+        // 3. 当前 LOD 的 tile 范围
+        // =====================================================
         val cols = colsAt(level)
         val rows = rowsAt(level)
+
         val localLeft = ((visibleDoc.left - baseRect.left) / baseRect.width).coerceIn(0f, 1f)
         val localRight = ((visibleDoc.right - baseRect.left) / baseRect.width).coerceIn(0f, 1f)
         val localTop = ((visibleDoc.top - baseRect.top) / baseRect.height).coerceIn(0f, 1f)
@@ -221,13 +368,47 @@ public class Page internal constructor(
         val rowStart = floor(localTop * rows).toInt().coerceIn(0, rows - 1)
         val rowEnd = (ceil(localBottom * rows).toInt() - 1).coerceIn(0, rows - 1)
 
-        // 可见范围没变（平移/缩放的绝大多数帧）：不重建任何东西，
-        // 但位图被回收清空时仍要通知调用方重绘。
-        if (colStart == lastColStart && colEnd == lastColEnd &&
-            rowStart == lastRowStart && rowEnd == lastRowEnd
+        // =====================================================
+        // 4. 最重要的平移优化
+        // =====================================================
+
+        /*
+         * 如果 viewport 只是移动，
+         * 但仍然处于完全相同的 tile row/col 范围：
+         *
+         *      不创建 node
+         *      不重建 visibleTiles
+         *      不重新计算 geometry
+         *
+         * 唯一需要做的就是检查：
+         *
+         *      是否有 bitmap 被回收
+         *
+         * 如果没有，直接 return。
+         *
+         * 这是纯平移路径最重要的优化。
+         */
+        if (colStart == lastColStart &&
+            colEnd == lastColEnd &&
+            rowStart == lastRowStart &&
+            rowEnd == lastRowEnd
         ) {
-            return request && requestPendingDecodes(visibleTiles)
+            /*
+             * requestPendingDecodes() 本身只处理：
+             * bitmap == null
+             * 且状态允许重新提交的 node。
+             * 不会重新创建 tile。
+             */
+            return if (request) {
+                requestPendingDecodes(visibleTiles)
+            } else {
+                false
+            }
         }
+
+        // =====================================================
+        // 5. viewport 跨越了新的 tile
+        // =====================================================
         lastColStart = colStart
         lastColEnd = colEnd
         lastRowStart = rowStart
@@ -236,6 +417,9 @@ public class Page internal constructor(
         val scale = textureScale(level)
         val nodes = ArrayList<PageNode>((colEnd - colStart + 1) * (rowEnd - rowStart + 1))
 
+        // =====================================================
+        // 6. 创建 / 复用 tile
+        // =====================================================
         for (row in rowStart..rowEnd) {
             var col = colStart
             while (col <= colEnd) {
@@ -254,6 +438,7 @@ public class Page internal constructor(
                     ),
                     scale
                 )?.also { tileNodes[it.key] = it }
+
                 if (node != null) {
                     nodes.add(node)
                 }
@@ -261,14 +446,18 @@ public class Page internal constructor(
             }
         }
 
-        // 未解码的离屏 tile 立刻取消；已解码的保留少量作为回滚缓冲。
+        // =====================================================
+        // 7. 清理离屏 tile
+        // =====================================================
         var retainedOffscreen = tileNodes.size - nodes.size
         val iterator = tileNodes.values.iterator()
+
         while (iterator.hasNext()) {
             val node = iterator.next()
             val inRange = node.level == level &&
-                    node.row >= rowStart && node.row <= rowEnd &&
-                    node.col >= colStart && node.col <= colEnd
+                node.row >= rowStart && node.row <= rowEnd &&
+                node.col >= colStart && node.col <= colEnd
+
             if (!inRange && (node.bitmap == null || retainedOffscreen > MAX_RETAINED_TILES)) {
                 node.release()
                 iterator.remove()
@@ -278,9 +467,11 @@ public class Page internal constructor(
 
         visibleTiles = nodes
 
-        // 显式 changed：档位切换、节点增删、位图失效都算变化；
-        // 只是坐标微调（节点集合完全相同）时不触发重绘。
+        // =====================================================
+        // 8. 判断可见 tile 集合是否真的改变
+        // =====================================================
         var changed = levelChanged || previousVisible.size != nodes.size
+
         if (!changed) {
             for (i in nodes.indices) {
                 if (previousVisible[i] !== nodes[i]) {
@@ -290,44 +481,147 @@ public class Page internal constructor(
             }
         }
 
+        // =====================================================
+        // 9. 请求 bitmap
+        // =====================================================
         if (request && requestPendingDecodes(nodes)) {
             changed = true
         }
+
+        // =====================================================
+        // 10. 当前 LOD 全部 READY
+        // =====================================================
+
+        // 这里允许释放 fallback。但 thumbnail 永远不会受到影响。
         if (fallbackTiles.isNotEmpty() && nodes.isNotEmpty() &&
-            nodes.all { it.bitmap != null }
+            nodes.all {
+                val bitmap = it.bitmap
+                bitmap != null && !bitmap.isRecycled()
+            }
         ) {
             releaseFallbackTiles()
         }
+
         return changed
     }
+
+    // =========================================================
+    // Decode request
+    // =========================================================
 
     /**
-     * 补发未解码的 tile 请求，返回是否清空了失效位图（需要重绘）。
+     * 检查当前可见 tile。
+     * 已经：
+     *      READY
+     *      QUEUED
+     *      RUNNING
+     * 都不能重复提交。
      */
     private fun requestPendingDecodes(nodes: List<PageNode>): Boolean {
-        val now = System.currentTimeMillis()
         var changed = false
+        val now = System.currentTimeMillis()
+
         for (node in nodes) {
+            if (node.removed.get()) {
+                continue
+            }
+
+            // -------------------------------------------------
+            // Bitmap 已经正常存在
+            // -------------------------------------------------
             val current = node.bitmap
+
+            if (current != null && !current.isRecycled()) {
+                if (node.decodeStatus.get() != DecodeStatus.READY) {
+                    node.decodeStatus.set(DecodeStatus.READY)
+                }
+                continue
+            }
+
+            // -------------------------------------------------
+            // Bitmap 已经被回收
+            // -------------------------------------------------
             if (current != null && current.isRecycled()) {
                 node.bitmap = null
-                node.queued.set(false)
+                node.decodeStatus.set(DecodeStatus.IDLE)
                 changed = true
             }
-            if (node.bitmap == null && node.queued.get() &&
-                now - node.requestAt > 3000L
-            ) {
-                node.queued.set(false)
-            }
-            if (node.bitmap == null && !node.queued.get()) {
-                requestDecode(node)
+
+            when (node.decodeStatus.get()) {
+                DecodeStatus.IDLE -> {
+                    requestDecode(node)
+                }
+
+                DecodeStatus.QUEUED -> {
+                    /*
+                     * 已经进入 DecodeService。
+                     *
+                     * 不要重新提交。
+                     */
+                }
+
+                DecodeStatus.RUNNING -> {
+                    /*
+                     * MuPDF 正在执行。
+                     *
+                     * 即使已经超过 3 秒，
+                     * 也绝对不能在这里重新提交。
+                     */
+                }
+
+                DecodeStatus.DECODED -> {
+                    /*
+                     * bitmap 已经从 native 解码完成，
+                     * 正在等待主线程发布。
+                     *
+                     * 不能重新提交。
+                     */
+                }
+
+                DecodeStatus.READY -> {
+                    /*
+                     * 正常情况下上面的 bitmap
+                     * 已经 continue。
+                     */
+                }
+
+                DecodeStatus.FAILED -> {
+                    /*
+                     * 只有明确失败，
+                     * 并且冷却时间到了，
+                     * 才允许重新提交。
+                     */
+                    if (now >= node.retryAfter) {
+                        if (node.decodeStatus.compareAndSet(DecodeStatus.FAILED, DecodeStatus.IDLE)) {
+                            requestDecode(node)
+                        }
+                    }
+                }
             }
         }
+
         return changed
     }
 
-    private fun findNode(key: Long): PageNode? = tileNodes[key]
+    private fun findNode(key: Long): PageNode? {
+        return tileNodes[key]
+    }
 
+    // =========================================================
+    // Create node
+    // =========================================================
+
+    /**
+     * 创建一个 LOD tile。
+     *
+     * 这里保留无缝方案。
+     *
+     * 不增加 bleed。
+     * 不向外扩张 srcRect。
+     * 不改变 fraction。
+     *
+     * 相邻 tile 仍然使用相同的 round 边界。
+     */
     private fun createNode(
         key: Long,
         level: Int,
@@ -336,59 +630,71 @@ public class Page internal constructor(
         fraction: Rect,
         scale: Float
     ): PageNode? {
-        // 先在文档空间把目标矩形取整：相邻 tile 的公共边来自同一个 fraction 值，
-        // round 后得到完全相同的整数边界，绘制时既不重叠也不留缝。
-        // 旧实现用“内容边界取整 -> 反算 fraction”，边缘 tile 的 fraction 会略微内缩
-        // （round(geometry.left) != geometry.left），偏差是固定的文档像素，
-        // 放大后被放大成可见的缝。
+        // -----------------------------------------------------
+        // 文档空间目标矩形取整
+        // -----------------------------------------------------
         val dstLeft = round(baseRect.left + fraction.left * baseRect.width)
         val dstTop = round(baseRect.top + fraction.top * baseRect.height)
         val dstRight = round(baseRect.left + fraction.right * baseRect.width)
         val dstBottom = round(baseRect.top + fraction.bottom * baseRect.height)
+
         if (dstRight <= dstLeft || dstBottom <= dstTop) {
             return null
         }
-        // 由取整后的目标矩形反算内容区域：相邻 tile 共用同一条整数边界，
-        // 反算出的内容边界也完全一致，解码区域首尾相接。
-        // 页面外边缘直接对齐内容边界，避免 round(geometry.left) 带来的半像素偏差。
+
+        // -----------------------------------------------------
+        // 由目标矩形反算内容区域
+        // -----------------------------------------------------
         val contentLeft = if (fraction.left <= 0f) {
             geometry.left
         } else {
             geometry.left + (dstLeft - baseRect.left) / baseRect.width * geometry.width
         }
+
         val contentTop = if (fraction.top <= 0f) {
             geometry.top
         } else {
             geometry.top + (dstTop - baseRect.top) / baseRect.height * geometry.height
         }
+
         val contentRight = if (fraction.right >= 1f) {
             geometry.left + geometry.width
         } else {
             geometry.left + (dstRight - baseRect.left) / baseRect.width * geometry.width
         }
+
         val contentBottom = if (fraction.bottom >= 1f) {
             geometry.top + geometry.height
         } else {
             geometry.top + (dstBottom - baseRect.top) / baseRect.height * geometry.height
         }
-        // 纹理像素边界取整，保证位图覆盖的纹理区间正好是 [tx, tx2)，
-        // 解码器不再需要 floor/ceil 向两侧“补一像素”。
+
+        // -----------------------------------------------------
+        // 纹理像素边界
+        // 注意：
+        // 这里不要再增加 bleed。
+        // -----------------------------------------------------
         val tx = round(contentLeft * scale)
         val ty = round(contentTop * scale)
         val tx2 = round(contentRight * scale)
         val ty2 = round(contentBottom * scale)
         val outWidth = (tx2 - tx).toInt().coerceAtLeast(1)
         val outHeight = (ty2 - ty).toInt().coerceAtLeast(1)
+
         if (outWidth > 4096 || outHeight > 4096) {
             return null
         }
-        // 归一化比例同样由整数目标矩形反算，绘制时 round 回来就是同一条边。
+
+        // -----------------------------------------------------
+        // 归一化绘制矩形
+        // -----------------------------------------------------
         val snappedFraction = Rect(
             (dstLeft - baseRect.left) / baseRect.width,
             (dstTop - baseRect.top) / baseRect.height,
             (dstRight - baseRect.left) / baseRect.width,
             (dstBottom - baseRect.top) / baseRect.height
         )
+
         return PageNode(
             key = key,
             cacheKey = "tile/$index/${geometry.id}/$level/$row/$col",
@@ -404,37 +710,61 @@ public class Page internal constructor(
         )
     }
 
+    // =========================================================
+    // Thumbnail
+    // =========================================================
+
     internal fun requestThumbnail() {
         if (thumbBitmap?.isRecycled() == true) {
             releaseThumbnail()
         }
+
         val service = pageViewState.decodeService ?: return
-        val (thumbWidth, thumbHeight) = DecoderAdapter.calculateThumbnailSize(
-            aPage.width,
-            aPage.height
-        )
+
+        val (thumbWidth, thumbHeight) = DecoderAdapter.calculateThumbnailSize(aPage.width, aPage.height)
+
         val geometryId = geometry.id
-        val key =
-            "thumb-${index}-${thumbWidth}x${thumbHeight}-$geometryId-${pageViewState.isCropEnabled()}"
-        // 已有缩略图但对应旧 geometry（切边前）：释放旧图，重新解码切边后的版本
+
+        val key = "thumb-$index-" +
+            "${thumbWidth}x${thumbHeight}-" +
+            "$geometryId-" +
+            "${pageViewState.isCropEnabled()}"
+
+        // -----------------------------------------------------
+        // geometry 已改变
+        // -----------------------------------------------------
         if (thumbBitmap != null && thumbKey != key) {
             releaseThumbnail()
         }
+
         if (thumbBitmap != null || thumbLoading.get()) {
             return
         }
+
+        // -----------------------------------------------------
+        // Cache
+        // -----------------------------------------------------
         val cached = ImageCache.acquirePage(key)
+
         if (cached != null) {
             if (!isCropPending) {
                 thumbBitmap = cached
                 thumbKey = key
                 return
             }
-            // 还没有切边数据：缓存里的可能是不切边的图，必须重新解码顺带探测
+
+            /*
+             * crop 尚未完成。
+             *
+             * 缓存里的 thumbnail 可能是不切边版本，
+             * 不能直接显示。
+             */
             ImageCache.releasePage(cached)
         }
+
         thumbKey = key
         thumbLoading.set(true)
+
         val task = DecodeTask(
             type = TaskType.PAGE,
             pageIndex = index,
@@ -444,7 +774,6 @@ public class Page internal constructor(
             pageSliceBounds = Rect(0f, 0f, 1f, 1f),
             width = thumbWidth,
             height = thumbHeight,
-            // 没有 cropBounds 时也交给渲染器顺带探测切边，这样第一张缩略图就是切边后的
             crop = pageViewState.isCropEnabled(),
             callback = object : DecodeCallback {
                 override fun onDecodeComplete(
@@ -456,10 +785,13 @@ public class Page internal constructor(
                         thumbLoading.set(false)
                         return
                     }
+
                     val newState = ImageCache.putPage(key, bitmap)
                     val acquired = newState.acquire()
+
                     pageViewState.mainScope.launch {
                         thumbLoading.set(false)
+
                         if (acquired &&
                             !pageViewState.isShutdown() &&
                             thumbKey == key &&
@@ -469,8 +801,9 @@ public class Page internal constructor(
                         } else if (acquired) {
                             ImageCache.releasePage(newState)
                         }
-                        // 缩略图解码时已顺带解析链接，这里及时补上
+
                         loadLinks()
+
                         if (!pageViewState.isShutdown() &&
                             thumbKey == key &&
                             pageViewState.isCropEnabled()
@@ -486,8 +819,8 @@ public class Page internal constructor(
 
                 override fun shouldRender(pageNumber: Int, isFullPage: Boolean): Boolean {
                     return thumbKey == key &&
-                            !pageViewState.isShutdown() &&
-                            pageViewState.isPageWanted(pageNumber)
+                        !pageViewState.isShutdown() &&
+                        pageViewState.isPageWanted(pageNumber)
                 }
 
                 override fun onFinish(pageNumber: Int) {
@@ -495,29 +828,34 @@ public class Page internal constructor(
                 }
             }
         )
+
         service.submitTask(task)
     }
+
+    // =========================================================
+    // Release
+    // =========================================================
 
     internal fun clearVisibleTiles() {
         releaseAllContent(releaseThumb = true)
     }
 
-    /**
-     * 释放页面全部内容（tile / 回滚底图 / 可选缩略图），并重置 LOD 档位与可见范围。
-     * updateGeometry / prepareForCropChange / 切边未完成等场景统一走这里，避免重复同一序列。
-     */
     private fun releaseAllContent(releaseThumb: Boolean) {
         releaseTileNodes()
         releaseFallbackTiles()
         if (releaseThumb) {
             releaseThumbnail()
         }
+
         currentLevel = Int.MIN_VALUE
         resetVisibleRange()
     }
 
     private fun releaseFallbackTiles() {
-        fallbackTiles.forEach { it.release() }
+        for (node in fallbackTiles) {
+            node.release()
+        }
+
         fallbackTiles = emptyList()
     }
 
@@ -525,34 +863,73 @@ public class Page internal constructor(
         for (node in tileNodes.values) {
             node.release()
         }
+
         tileNodes.clear()
         visibleTiles = emptyList()
     }
 
     private fun releaseThumbnail() {
-        thumbBitmap?.let { ImageCache.releasePage(it) }
+        thumbBitmap?.let {
+            ImageCache.releasePage(it)
+        }
+
         thumbBitmap = null
         thumbLoading.set(false)
         thumbKey = null
     }
 
+    // =========================================================
+    // Decode
+    // =========================================================
+
     private fun requestDecode(node: PageNode) {
         if (pageViewState.isShutdown()) {
             return
         }
+
         val service = pageViewState.decodeService ?: return
-        node.queued.set(true)
-        node.requestAt = System.currentTimeMillis()
+        // -----------------------------------------------------
+        // 只有 IDLE 才允许提交。
+        //
+        // 这一步解决：
+        //
+        // updateVisibleTiles()
+        // 多次调用
+        // ->
+        // 同一个 node 重复 submit
+        // -----------------------------------------------------
+        if (!node.decodeStatus.compareAndSet(DecodeStatus.IDLE, DecodeStatus.QUEUED)) {
+            return
+        }
+
+        // 每一次真正的请求都有独立 generation。
+        //
+        // 如果 node 后来被 release，
+        // 老任务即使已经在 MuPDF 里执行，
+        // 回来之后也不能写回这个 node。
+        val generation = node.requestGeneration.incrementAndGet()
+
+        node.retryAfter = 0L
+
+        // -----------------------------------------------------
+        // 先查 Cache
+        // -----------------------------------------------------
         val cached = ImageCache.acquireNode(node.cacheKey)
         if (cached != null) {
             if (!cached.isRecycled()) {
                 node.bitmap = cached
+                node.decodeStatus.set(DecodeStatus.READY)
             } else {
                 ImageCache.releaseNode(cached)
+                node.decodeStatus.set(DecodeStatus.IDLE)
             }
-            node.queued.set(false)
+
             return
         }
+
+        // -----------------------------------------------------
+        // 创建 DecodeTask
+        // -----------------------------------------------------
         val task = DecodeTask(
             type = TaskType.NODE,
             pageIndex = index,
@@ -564,27 +941,93 @@ public class Page internal constructor(
             height = node.outHeight,
             crop = node.crop,
             callback = object : DecodeCallback {
+                private fun isCurrentRequest(): Boolean {
+                    return generation == node.requestGeneration.get() &&
+                        !node.removed.get() &&
+                        !pageViewState.isShutdown()
+                }
+
+                override fun onStart(pageNumber: Int) {
+                    if (isCurrentRequest()) {
+                        node.decodeStatus.compareAndSet(DecodeStatus.QUEUED, DecodeStatus.RUNNING)
+                    }
+                }
+
                 override fun onDecodeComplete(
                     bitmap: androidx.compose.ui.graphics.ImageBitmap?,
                     isThumb: Boolean,
                     error: Throwable?
                 ) {
-                    if (bitmap == null || pageViewState.isShutdown()) {
-                        node.queued.set(false)
+                    if (!isCurrentRequest()) {
                         return
                     }
+
+                    // -------------------------------------------------
+                    // 解码失败
+                    // -------------------------------------------------
+                    if (bitmap == null || error != null) {
+                        node.retryAfter = System.currentTimeMillis() + DECODE_RETRY_DELAY_MS
+                        node.decodeStatus.set(DecodeStatus.FAILED)
+                        return
+                    }
+
+                    /*
+                     * Native decode 已经完成。
+                     *
+                     * 此时不要直接 READY。
+                     *
+                     * 因为 bitmap 还没有正式发布到 node.bitmap。
+                     */
+                    node.decodeStatus.set(DecodeStatus.DECODED)
+
                     val newState = ImageCache.putNode(node.cacheKey, bitmap)
                     val acquired = newState.acquire()
+
                     pageViewState.mainScope.launch {
-                        if (acquired && !node.removed.get() && !pageViewState.isShutdown()) {
-                            node.bitmap?.let { ImageCache.releaseNode(it) }
-                            node.bitmap = newState
-                        } else if (acquired) {
-                            ImageCache.releaseNode(newState)
+                        // ---------------------------------------------
+                        // 老任务已经失效
+                        // ---------------------------------------------
+                        if (generation != node.requestGeneration.get() ||
+                            node.removed.get() ||
+                            pageViewState.isShutdown()
+                        ) {
+                            if (acquired) {
+                                ImageCache.releaseNode(newState)
+                            }
+                            return@launch
                         }
-                        node.queued.set(false)
-                        if (fallbackTiles.isNotEmpty() && visibleTiles.isNotEmpty() &&
-                            visibleTiles.all { it.bitmap != null }
+
+                        // ---------------------------------------------
+                        // 发布 bitmap
+                        // ---------------------------------------------
+                        if (acquired && !newState.isRecycled()) {
+                            node.bitmap?.let {
+                                ImageCache.releaseNode(it)
+                            }
+
+                            node.bitmap = newState
+                            node.decodeStatus.set(DecodeStatus.READY)
+                        } else {
+                            if (acquired) {
+                                ImageCache.releaseNode(newState)
+                            }
+
+                            node.retryAfter = System.currentTimeMillis() + DECODE_RETRY_DELAY_MS
+                            node.decodeStatus.set(DecodeStatus.FAILED)
+                        }
+
+                        /*
+                         * 当前 LOD 全部 READY 后，
+                         * fallback 可以释放。
+                         *
+                         * thumbnail 完全不受影响。
+                         */
+                        if (fallbackTiles.isNotEmpty() &&
+                            visibleTiles.isNotEmpty() &&
+                            visibleTiles.all {
+                                val state = it.bitmap
+                                state != null && !state.isRecycled()
+                            }
                         ) {
                             releaseFallbackTiles()
                         }
@@ -592,63 +1035,128 @@ public class Page internal constructor(
                 }
 
                 override fun shouldRender(pageNumber: Int, isFullPage: Boolean): Boolean {
-                    return !node.removed.get() && !pageViewState.isShutdown() && pageViewState.isPageWanted(pageNumber)
+                    return isCurrentRequest() && pageViewState.isPageWanted(pageNumber)
                 }
 
                 override fun onFinish(pageNumber: Int) {
-                    node.queued.set(false)
+                    if (!isCurrentRequest()) {
+                        return
+                    }
+
+                    /*
+                     * 如果 onDecodeComplete() 已经把状态推进到
+                     * DECODED / READY / FAILED，
+                     * 这里绝对不能再改回 IDLE。
+                     *
+                     * 否则就会出现：
+                     *
+                     * RUNNING
+                     * -> DECODED
+                     * -> onFinish
+                     * -> IDLE
+                     *
+                     * 下一次刷新又提交一次。
+                     */
+                    val status = node.decodeStatus.get()
+                    if (status == DecodeStatus.QUEUED || status == DecodeStatus.RUNNING) {
+                        node.decodeStatus.set(DecodeStatus.IDLE)
+                    }
                 }
             }
         )
+
         service.submitTask(task)
     }
 
+    // =========================================================
+    // Draw
+    // =========================================================
+
+    /**
+     * 页面最终绘制顺序：
+     *      1. thumbnail      永远存在
+     *      2. fallback       只有 LOD 切换存在
+     *      3. visibleTiles   当前 LOD
+     *
+     * 非常重要：
+     * thumbnail 不能因为 current LOD 全部 READY 就关闭。
+     *
+     * 原因：
+     * 页面只要发生轻微移动，某个tile可能因为viewport改变而暂时不在 visibleTiles。
+     * 如果此时没有 thumbnail，页面背景会直接露出来。
+     * 所以 thumbnail 是稳定底图，而不是普通 LOD。
+     */
     internal fun drawTiles(drawScope: DrawScope) {
         if (baseRect.width <= 0f || baseRect.height <= 0f) {
             return
         }
+
         var allTilesReady = visibleTiles.isNotEmpty()
+
         if (allTilesReady) {
             for (node in visibleTiles) {
                 val state = node.bitmap
+
                 if (state == null || state.isRecycled()) {
                     allTilesReady = false
                     break
                 }
             }
         }
-        // 整页缩略图始终作为底图：放大后相邻 tile 在非整数缩放下会出现亚像素接缝，
-        // 如果没有底图，接缝会直接露出阅读背景，表现为网格状缝隙线。
-        // 之前“tile 全部就绪就省掉底图”的检查会让静止时露缝，
-        // 而一拖动进入交互态又画回底图，所以缝线看起来会随移动消失。
+
+        // =====================================================
+        // LAYER 0 Thumbnail
+        // 永远绘制。
+        // =====================================================
         thumbBitmap?.let { state ->
             if (!state.isRecycled()) {
                 drawBitmap(drawScope, state, baseRect)
             }
         }
-        if (!allTilesReady) {
+
+        // =====================================================
+        // LAYER 1 Fallback
+        // 只有当前 LOD 尚未全部完成时才需要。
+        // 如果当前 LOD 已经全部 READY，
+        // 旧 LOD 没必要继续 overdraw。
+        // =====================================================
+        if (!allTilesReady && fallbackTiles.isNotEmpty()) {
             for (node in fallbackTiles) {
                 val state = node.bitmap
+
                 if (state != null && !state.isRecycled()) {
                     drawBitmap(drawScope, state, node.docRect(baseRect))
                 }
             }
         }
+
+        // =====================================================
+        // LAYER 2 Current LOD
+        // 当前已经解码成功的 tile 永远绘制。
+        // =====================================================
         for (node in visibleTiles) {
             val state = node.bitmap
+
             if (state != null && !state.isRecycled()) {
                 drawBitmap(drawScope, state, node.docRect(baseRect))
             }
         }
     }
 
+    /**
+     * 所有 tile 都统一使用 round。
+     * 不使用：
+     *      floor(left)
+     *      ceil(right)
+     * 这种向外扩张方式。
+     * 相邻 tile 共用同一条计算后的边界。
+     */
     private fun drawBitmap(drawScope: DrawScope, state: BitmapState, rect: Rect) {
-        // 统一 round 而不是外扩的 floor/ceil：相邻 tile 共享同一条边，
-        // 否则每个 tile 都向外多占 1 个文档像素，缩放后会互相覆盖。
         val left = round(rect.left).toInt()
         val top = round(rect.top).toInt()
         val right = round(rect.right).toInt()
         val bottom = round(rect.bottom).toInt()
+
         drawScope.drawImage(
             image = state.bitmap,
             dstOffset = IntOffset(left, top),
@@ -659,13 +1167,15 @@ public class Page internal constructor(
         )
     }
 
-    /**
-     * 加载页面文本结构
-     */
+    // =========================================================
+    // Text
+    // =========================================================
+
     public fun loadText() {
         if (textLoaded || pageViewState.textSelector == null) {
             return
         }
+
         structuredText = pageViewState.textSelector.getStructuredText(index)
         textLoaded = true
     }
@@ -676,9 +1186,17 @@ public class Page internal constructor(
         selectionStartPoint = null
     }
 
+    // =========================================================
+    // Links
+    // =========================================================
+
     public fun loadLinks() {
-        if (linksLoaded) return
+        if (linksLoaded) {
+            return
+        }
+
         val loaded = pageViewState.state.getPageLinks(index)
+
         if (loaded.isNotEmpty()) {
             links = loaded
             linksLoaded = true
@@ -693,22 +1211,27 @@ public class Page internal constructor(
         if (links.isEmpty() || !baseRect.contains(Offset(docX, docY))) {
             return null
         }
+
         val point = geometry.docToOriginal(docX, docY, baseRect)
         return Hyperlink.findLinkAtPoint(links, point.x, point.y)
     }
 
-    /**
-     * 开始文本选择，坐标是文档空间
-     */
+    // =========================================================
+    // Text selection
+    // =========================================================
+
     public fun startTextSelection(docX: Float, docY: Float): Boolean {
         if (structuredText == null) {
             loadText()
         }
+
         val original = geometry.docToOriginal(docX, docY, baseRect)
         val startPoint = PagePoint(original.x, original.y)
+
         if (structuredText == null) {
             return false
         }
+
         isSelecting = true
         selectionStartPoint = Offset(docX, docY)
         currentSelection = TextSelection(
@@ -721,14 +1244,19 @@ public class Page internal constructor(
     }
 
     public fun updateTextSelection(docX: Float, docY: Float) {
-        if (!isSelecting || selectionStartPoint == null) return
+        if (!isSelecting || selectionStartPoint == null) {
+            return
+        }
+
         val structText = structuredText ?: return
         val startPoint = currentSelection?.startPoint ?: return
         val original = geometry.docToOriginal(docX, docY, baseRect)
         val endPoint = PagePoint(original.x, original.y)
+
         if (startPoint.x != endPoint.x || startPoint.y != endPoint.y) {
             val quads = structText.highlight(startPoint, endPoint)
             val selectedText = structText.selectText(index, startPoint, endPoint)
+
             currentSelection = TextSelection(
                 startPoint = startPoint,
                 endPoint = endPoint,
@@ -749,9 +1277,14 @@ public class Page internal constructor(
         }
     }
 
+    // =========================================================
+    // Recycle
+    // =========================================================
+
     internal fun recycle() {
         clearVisibleTiles()
         clearTextSelection()
+
         links = emptyList()
         linksLoaded = false
         structuredText = null
@@ -759,24 +1292,56 @@ public class Page internal constructor(
     }
 
     override fun equals(other: Any?): Boolean {
-        if (this === other) return true
-        if (other == null || this::class != other::class) return false
+        if (this === other) {
+            return true
+        }
+
+        if (other == null || this::class != other::class) {
+            return false
+        }
+
         return index == (other as Page).index
     }
 
-    override fun hashCode(): Int = index
+    override fun hashCode(): Int {
+        return index
+    }
 
     override fun toString(): String {
-        return "Page(page=$index, base=$baseRect, geometry=$geometry)"
+        return "Page(" +
+            "page=$index, " +
+            "base=$baseRect, " +
+            "geometry=$geometry" +
+            ")"
     }
 
     private companion object {
-        // 已解码的离屏 tile 由 ImageCache 统一缓存，页内只保留极少量作回滚缓冲，
-        // 否则每页最多常驻 16 张 1024x1024 位图，放大后内存/纹理压力会非常大。
+
+        /**
+         * 已解码的离屏 tile。
+         *
+         * 注意：
+         * 这些只是当前 Page 内的少量保留。
+         * 真正长期缓存由 ImageCache 管理。
+         */
         const val MAX_RETAINED_TILES = 4
 
-        // 档位迟滞区间：允许少量欠采样/过采样，避免缩放停在档位边界时反复重建、反复解码
+        /**
+         * LOD 迟滞。
+         */
         const val LEVEL_HYSTERESIS_BLUR = 1.10f
+
         const val LEVEL_HYSTERESIS_OVERSCALE = 1.30f
+
+        /**
+         * 明确失败后的重试间隔。
+         *
+         * 注意：
+         * 这是 FAILED -> IDLE 的 cooldown，
+         * 不是 RUNNING 超时。
+         *
+         * 正在 MuPDF 中执行超过这个时间也绝不会重试。
+         */
+        const val DECODE_RETRY_DELAY_MS = 1500L
     }
 }

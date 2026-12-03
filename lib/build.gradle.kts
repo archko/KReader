@@ -52,6 +52,8 @@ kotlin {
             implementation(libs.androidx.core)
             api(libs.mupdf.fitz.aar)
             api(libs.tiff.loader)
+            api(libs.djvu.loader)
+            api(libs.mobi.loader)
             api(libs.mmkv)
             api(libs.crashreport)
             implementation(libs.ktor.client.okhttp)
@@ -86,6 +88,9 @@ kotlin {
                 implementation(libs.sqlite.bundled)
                 api(libs.mupdf.fitz)
                 api(libs.tiff.loader.jar)
+                api(libs.djvu.loader.jar)
+                api(libs.mobi.loader.jar)
+                api(libs.heif.loader.jar)
                 implementation(libs.ktor.client.okhttp)
                 val k2pdfoptDesktop = libs.k2pdfopt.desktop.get()
                 implementation(

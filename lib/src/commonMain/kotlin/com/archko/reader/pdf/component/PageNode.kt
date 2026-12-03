@@ -7,8 +7,10 @@ import androidx.compose.ui.geometry.Rect
 import com.archko.reader.pdf.cache.BitmapState
 import com.archko.reader.pdf.cache.ImageCache
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 
-internal const val TILE_CONTENT_PX: Float = 1024f
+internal const val TILE_CONTENT_PX: Float = 768f
 internal const val TILE_LONG_CONTENT_PX: Float = 1536f
 
 /**
@@ -35,6 +37,15 @@ internal fun tileKey(level: Int, row: Int, col: Int): Long {
             (col.toLong() and TILE_COL_MASK)
 }
 
+public enum class DecodeStatus {
+    IDLE,       // 未请求
+    QUEUED,     // 已进入队列
+    RUNNING,    // 正在解码
+    DECODED,    // 解码完成，等待发布 bitmap
+    READY,      // bitmap 已经可以绘制
+    FAILED      // 解码失败
+}
+
 /**
  * 一个 LOD tile。
  * fraction 是页内归一化矩形；srcRect 是解码器需要的 level 纹理像素区域。
@@ -53,9 +64,13 @@ public class PageNode internal constructor(
     internal val crop: Boolean
 ) {
     internal var bitmap: BitmapState? by mutableStateOf(null)
-    internal val queued: AtomicBoolean = AtomicBoolean(false)
     internal val removed: AtomicBoolean = AtomicBoolean(false)
-    internal var requestAt: Long = 0L
+
+    internal val decodeStatus = AtomicReference(DecodeStatus.IDLE)
+
+    internal val requestGeneration = AtomicLong(0L)
+
+    internal var retryAfter: Long = 0L
 
     // baseRect 在两次 relayout 之间是同一个实例（Rect 不可变），
     // fraction 也是常量，命中缓存即可跳过每帧 4 次乘加。
@@ -81,8 +96,15 @@ public class PageNode internal constructor(
 
     internal fun release() {
         removed.set(true)
-        bitmap?.let { ImageCache.releaseNode(it) }
+
+        // 让已经在执行中的旧任务失效
+        requestGeneration.incrementAndGet()
+
+        bitmap?.let {
+            ImageCache.releaseNode(it)
+        }
+
         bitmap = null
-        queued.set(false)
+        decodeStatus.set(DecodeStatus.IDLE)
     }
 }
