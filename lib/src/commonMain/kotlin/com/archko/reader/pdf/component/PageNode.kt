@@ -10,7 +10,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
-internal const val TILE_CONTENT_PX: Float = 768f
+internal const val TILE_CONTENT_PX: Float = 1024f
 internal const val TILE_LONG_CONTENT_PX: Float = 1536f
 
 /**
