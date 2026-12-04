@@ -38,7 +38,7 @@ internal fun Document.downOutline(outlines: Array<Outline>, links: MutableList<O
     }
 }
 
-private val pattern_str = "(#page=)(\\d+)(&)"
+private val pattern_str = "(#page=)(\\d+)"
 private val pattern: Pattern = Pattern.compile(pattern_str)
 
 internal fun processOutline(outlines: List<OutlineLink>?): MutableList<Item> {
@@ -46,7 +46,10 @@ internal fun processOutline(outlines: List<OutlineLink>?): MutableList<Item> {
     if (!outlines.isNullOrEmpty()) {
         for (i in outlines.indices) {
             val outline = outlines.get(i)
-            if (null != outline.targetUrl && "" != outline.targetUrl) {
+            if (outline.targetPage >= 0) {
+                val item = Item(outline.title, outline.targetPage, outline.level)
+                items.add(item)
+            } else if (null != outline.targetUrl && "" != outline.targetUrl) {
                 val matcher = pattern.matcher(outline.targetUrl)
                 if (matcher.find()) {
                     val page = Integer.parseInt(
@@ -63,9 +66,6 @@ internal fun processOutline(outlines: List<OutlineLink>?): MutableList<Item> {
                     } catch (_: NumberFormatException) {
                     }
                 }
-            } else if (outline.targetPage > 0) {
-                val item = Item(outline.title, outline.targetPage, outline.level)
-                items.add(item)
             }
 
             //if (outline.down != null) {
