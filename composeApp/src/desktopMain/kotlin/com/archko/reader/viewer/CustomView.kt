@@ -449,7 +449,7 @@ fun CustomView(
             fontPath = null,
             fontSize = styleFontSize,
             fontWeight = styleFontWeight,
-            marginPx = if (styleMarginEnabled) 30 else 0,
+            marginPx = if (styleMarginEnabled) 30 else 10,
         )
     }
 
@@ -1096,6 +1096,7 @@ fun CustomView(
                                 currentPageRef.intValue = newPageIndex
                                 styleRequest = null
                             },
+                            closeDecoderOnShutdown = false,
                         )
                     }
 

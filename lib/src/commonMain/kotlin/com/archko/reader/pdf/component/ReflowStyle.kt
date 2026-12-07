@@ -12,7 +12,7 @@ public data class ReflowStyle(
     public val fontPath: String? = null,
     public val fontSize: Float = 0f,
     public val fontWeight: Int = 400,
-    public val marginPx: Int = 0,
+    public val marginPx: Int = 10,
 )
 
 /**

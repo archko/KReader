@@ -9,12 +9,15 @@ import java.util.prefs.Preferences
  */
 public object FontCSSGenerator {
 
+    private const val DEFAULT_PAGE_MARGIN_PX = 10
+    private const val ENABLED_PAGE_MARGIN_PX = 30
+
     private val prefs: Preferences by lazy {
         Preferences.userRoot().node("KReader/epub")
     }
 
     public fun getDefFontSize(): Float {
-        val fontSize = 25f
+        val fontSize = 30f
         return fontSize
     }
 
@@ -38,11 +41,11 @@ public object FontCSSGenerator {
 
     public fun getMarginPx(): Int {
         val margin = prefs.getInt("margin_px", 0)
-        return if (margin > 0) 30 else 0
+        return if (margin > DEFAULT_PAGE_MARGIN_PX) ENABLED_PAGE_MARGIN_PX else 0
     }
 
     public fun setMarginPx(margin: Int) {
-        prefs.putInt("margin_px", if (margin > 0) 30 else 0)
+        prefs.putInt("margin_px", if (margin > DEFAULT_PAGE_MARGIN_PX) ENABLED_PAGE_MARGIN_PX else 0)
     }
 
     public fun getReflowStyle(): ReflowStyle {
@@ -50,7 +53,7 @@ public object FontCSSGenerator {
             fontPath = null,
             fontSize = getFontSize(),
             fontWeight = getFontWeight(),
-            marginPx = getMarginPx(),
+            marginPx = if (getMarginPx() > 0) ENABLED_PAGE_MARGIN_PX else DEFAULT_PAGE_MARGIN_PX,
         )
     }
 
@@ -69,7 +72,11 @@ public object FontCSSGenerator {
      * 页边距使用 @page margin，字号通过 Document.layout 应用。
      */
     public fun generateReflowCSS(style: ReflowStyle): String {
-        val pageMargin = style.marginPx.coerceAtLeast(0)
+        val pageMargin = if (style.marginPx > DEFAULT_PAGE_MARGIN_PX) {
+            ENABLED_PAGE_MARGIN_PX
+        } else {
+            DEFAULT_PAGE_MARGIN_PX
+        }
         val buffer = StringBuilder()
         buffer.apply {
             appendLine("@page { margin: ${pageMargin}px !important; }")
@@ -78,7 +85,6 @@ public object FontCSSGenerator {
             appendLine("* {")
             appendLine("    margin: 0 !important;")
             appendLine("    padding: 0 !important;")
-            appendLine("    line-height: 1.5 !important;")
             appendLine("}")
 
             val weight = style.fontWeight.coerceIn(100, 900)
@@ -88,43 +94,7 @@ public object FontCSSGenerator {
         }
         return buffer.toString()
     }
-
-    public fun generateFontCSS(fontPath: String?, margin: String): String {
-        val buffer = StringBuilder()
-
-        /*if (!fontPath.isNullOrEmpty()) {
-            val fontFile = File(fontPath)
-            if (fontFile.exists()) {
-                val fontName = getFontNameFromPath(fontPath)
-                buffer.apply {
-                    appendLine("@font-face {")
-                    appendLine("    font-family: '$fontName' !important;")
-                    appendLine("    src: url('file://$fontPath');")
-                    appendLine("}")
-
-                    appendLine("* {")
-                    appendLine("    font-family: '$fontName', serif !important;")
-                    appendLine("}")
-                }
-            }
-        }*/
-
-        buffer.apply {
-            // 忽略mupdf的边距
-            appendLine("    @page { margin:$margin $margin !important; }")
-            appendLine("    p { margin: 20px !important; padding: 0 !important; }")
-            appendLine("    blockquote { margin: 0 !important; padding: 0 !important; }")
-
-            // 强制所有元素的边距和内边距
-            appendLine("* {")
-            appendLine("    margin: 0 !important;")
-            appendLine("    padding: 0 !important;")
-            appendLine("    line-height: 1.5 !important;")
-            appendLine("}")
-        }
-        return buffer.toString()
-    }
-
+    
     private fun getFontNameFromPath(fontPath: String): String {
         val fileName = File(fontPath).name
         val dotIndex = fileName.lastIndexOf('.')

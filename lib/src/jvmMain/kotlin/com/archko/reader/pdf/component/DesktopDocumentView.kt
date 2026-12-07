@@ -74,6 +74,7 @@ public fun DesktopDocumentView(
     currentSearchPageIndex: Int? = null,
     styleRequest: ReflowStyleRequest? = null,
     onStyleApplied: ((pageCount: Int, pageIndex: Int) -> Unit)? = null,
+    closeDecoderOnShutdown: Boolean = true,
 ) {
     // 平台判断
     val isMacOs by remember {
@@ -101,6 +102,7 @@ public fun DesktopDocumentView(
         currentPath = currentPath,
         annotationManager = annotationManager,
         speakingPageIndex = speakingPageIndex,
+        closeDecoderOnShutdown = closeDecoderOnShutdown,
     )
 
     // 创建文本选择器

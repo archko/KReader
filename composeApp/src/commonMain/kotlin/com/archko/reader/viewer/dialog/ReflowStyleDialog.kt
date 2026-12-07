@@ -185,7 +185,7 @@ fun ReflowStyleDialog(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = "30px",
+                            text = if (marginEnabled) "30px" else "10px",
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.onSurface
                         )
