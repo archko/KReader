@@ -17,21 +17,17 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.log2
-import kotlin.math.pow
 import kotlin.math.round
 
 /**
  * 页面：
  *
- * 1. thumbnail 永远作为页面底图
+ * 1. thumbnail 在当前 LOD tile 未全部就绪时作为页面底图
  * 2. 当前 LOD tile 覆盖 thumbnail
  * 3. 只有发生 LOD 切换时，旧 LOD tile 才进入 fallback
  * 4. 普通平移只增加/删除当前 LOD 的可见 tile，不产生 fallback
  *
- * 这里有一个非常重要的原则：
- *      thumbnail != LOD fallback
- * thumbnail 是页面稳定底图，不能关闭。
- * fallback 只是缩放过程中旧 LOD 的临时高清过渡层。
+ * thumbnail 与 fallback 都只用于过渡，当前 LOD 全部就绪后不再绘制。
  */
 public class Page internal constructor(
     private val pageViewState: PageViewState,
@@ -90,9 +86,7 @@ public class Page internal constructor(
     // =========================================================
 
     /**
-     * thumbnail 永远是最终底图。
-     *
-     * 不允许因为 visibleTiles 全部 READY 就把它关闭。
+     * 当前 LOD 未全部就绪时的页面底图。
      */
     private var thumbBitmap: BitmapState? by mutableStateOf(null)
     private val thumbLoading: AtomicBoolean = AtomicBoolean(false)
@@ -168,76 +162,57 @@ public class Page internal constructor(
     // =========================================================
     // Tile geometry
     // =========================================================
-    private fun colsAt(level: Int): Int {
-        val scale = textureScale(level)
-        val target = if (geometry.width > geometry.height * 3f) {
-            TILE_LONG_CONTENT_PX
-        } else {
-            TILE_CONTENT_PX
+    private fun colsAt(zoom: Float): Int {
+        val displayWidth = baseRect.width * zoom
+        return ceil(displayWidth / TILE_MAX_PX).toInt().coerceAtLeast(1)
+    }
+
+    private fun rowsAt(zoom: Float): Int {
+        val displayHeight = baseRect.height * zoom
+        return ceil(displayHeight / TILE_MAX_PX).toInt().coerceAtLeast(1)
+    }
+
+    private fun zoomBucket(zoom: Float): Int {
+        if (zoom <= 0f) {
+            return 0
         }
-
-        return ceil(geometry.width * scale / target).toInt().coerceAtLeast(1)
+        return round(log2(zoom.toDouble()) * ZOOM_BUCKET_STEPS_PER_OCTAVE).toInt()
     }
 
-    private fun rowsAt(level: Int): Int {
-        val scale = textureScale(level)
-        val target = if (geometry.height > geometry.width * 3f) {
-            TILE_LONG_CONTENT_PX
-        } else {
-            TILE_CONTENT_PX
-        }
-
-        return ceil(geometry.height * scale / target).toInt().coerceAtLeast(1)
+    /**
+     * level 打包 zoomBucket / cols / rows：
+     * 三者任一变化都会触发新的 LOD，缓存 key 也随之一致。
+     */
+    private fun packLevel(bucket: Int, cols: Int, rows: Int): Int {
+        val b = (bucket + 64).coerceIn(0, 254)
+        return (b shl 16) or
+            (cols.coerceIn(1, 0xFF) shl 8) or
+            rows.coerceIn(1, 0xFF)
     }
 
-    private fun textureScale(level: Int): Float {
-        return 2.0.pow(level.toDouble() / LEVEL_STEPS_PER_OCTAVE).toFloat()
-    }
+    private fun colsOf(level: Int): Int = (level ushr 8) and 0xFF
+
+    private fun rowsOf(level: Int): Int = level and 0xFF
 
     internal fun levelFor(zoom: Float): Int {
-        val vertical = pageViewState.orientation == Vertical || pageViewState.columnCount > 1
+        val safeZoom = if (zoom > 0f) zoom else 1f
+        return packLevel(zoomBucket(safeZoom), colsAt(safeZoom), rowsAt(safeZoom))
+    }
 
+    /**
+     * tile 渲染缩放直接使用当前精确 zoom（屏幕像素 / 内容单位），
+     * 不再量化到固定档位。
+     */
+    private fun renderScale(zoom: Float): Float {
+        val vertical = pageViewState.orientation == Vertical || pageViewState.columnCount > 1
         val baseMain = if (vertical) baseRect.width else baseRect.height
         val contentMain = if (vertical) geometry.width else geometry.height
 
         if (baseMain <= 0f || contentMain <= 0f || zoom <= 0f) {
-            return 0
+            return 1f
         }
 
-        val baseScale = baseMain / contentMain
-        val needed = baseScale * zoom
-
-        if (needed <= 0.0001f) {
-            return MIN_TILE_LEVEL
-        }
-
-        val level = ceil(log2(needed.toDouble()) * LEVEL_STEPS_PER_OCTAVE).toInt()
-
-        /*
-         * LOD hysteresis。
-         *
-         * 这个非常重要。
-         * zoom 在两个 level 边界附近抖动时，不要反复：
-         *
-         * level 3
-         * -> level 4
-         * -> level 3
-         * -> level 4
-         *
-         * 否则会不断创建 tile / 释放 tile / 解码。
-         */
-        val current = currentLevel
-        if (current != Int.MIN_VALUE) {
-            val currentScale = textureScale(current)
-
-            if (needed <= currentScale * LEVEL_HYSTERESIS_BLUR &&
-                currentScale <= needed * LEVEL_HYSTERESIS_OVERSCALE
-            ) {
-                return current
-            }
-        }
-
-        return level.coerceIn(MIN_TILE_LEVEL, MAX_TILE_LEVEL)
+        return baseMain * zoom / contentMain
     }
 
     // =========================================================
@@ -317,7 +292,6 @@ public class Page internal constructor(
         if (levelChanged) {
             /*
              * 只有这里产生 fallback。
-             * thumbnail 永远存在。
              */
             releaseFallbackTiles()
 
@@ -354,8 +328,8 @@ public class Page internal constructor(
         // =====================================================
         // 3. 当前 LOD 的 tile 范围
         // =====================================================
-        val cols = colsAt(level)
-        val rows = rowsAt(level)
+        val cols = colsOf(level)
+        val rows = rowsOf(level)
 
         val localLeft = ((visibleDoc.left - baseRect.left) / baseRect.width).coerceIn(0f, 1f)
         val localRight = ((visibleDoc.right - baseRect.left) / baseRect.width).coerceIn(0f, 1f)
@@ -413,7 +387,7 @@ public class Page internal constructor(
         lastRowStart = rowStart
         lastRowEnd = rowEnd
 
-        val scale = textureScale(level)
+        val scale = renderScale(zoom)
         val nodes = ArrayList<PageNode>((colEnd - colStart + 1) * (rowEnd - rowStart + 1))
 
         // =====================================================
@@ -491,7 +465,7 @@ public class Page internal constructor(
         // 10. 当前 LOD 全部 READY
         // =====================================================
 
-        // 这里允许释放 fallback。但 thumbnail 永远不会受到影响。
+        // 这里允许释放 fallback。
         if (fallbackTiles.isNotEmpty() && nodes.isNotEmpty() &&
             nodes.all {
                 val bitmap = it.bitmap
@@ -1018,8 +992,6 @@ public class Page internal constructor(
                         /*
                          * 当前 LOD 全部 READY 后，
                          * fallback 可以释放。
-                         *
-                         * thumbnail 完全不受影响。
                          */
                         if (fallbackTiles.isNotEmpty() &&
                             visibleTiles.isNotEmpty() &&
@@ -1073,17 +1045,12 @@ public class Page internal constructor(
 
     /**
      * 页面最终绘制顺序：
-     *      1. thumbnail      永远存在
+     *      1. thumbnail      当前 LOD 未全部就绪时的底图
      *      2. fallback       只有 LOD 切换存在
      *      3. visibleTiles   当前 LOD
      *
-     * 非常重要：
-     * thumbnail 不能因为 current LOD 全部 READY 就关闭。
-     *
-     * 原因：
-     * 页面只要发生轻微移动，某个tile可能因为viewport改变而暂时不在 visibleTiles。
-     * 如果此时没有 thumbnail，页面背景会直接露出来。
-     * 所以 thumbnail 是稳定底图，而不是普通 LOD。
+     * thumbnail 只在 tile 未全部 READY 时绘制，
+     * 避免 tile 已覆盖页面时每帧重复绘制整页缩略图。
      */
     internal fun drawTiles(drawScope: DrawScope) {
         if (baseRect.width <= 0f || baseRect.height <= 0f) {
@@ -1105,11 +1072,14 @@ public class Page internal constructor(
 
         // =====================================================
         // LAYER 0 Thumbnail
-        // 永远绘制。
+        // 当前 LOD 未全部就绪时作为底图。
+        // tile 全部就绪后不再绘制，代码保留以便后续做开关。
         // =====================================================
-        thumbBitmap?.let { state ->
-            if (!state.isRecycled()) {
-                drawBitmap(drawScope, state, baseRect)
+        if (!allTilesReady) {
+            thumbBitmap?.let { state ->
+                if (!state.isRecycled()) {
+                    drawBitmap(drawScope, state, baseRect)
+                }
             }
         }
 
@@ -1124,7 +1094,7 @@ public class Page internal constructor(
                 val state = node.bitmap
 
                 if (state != null && !state.isRecycled()) {
-                    drawBitmap(drawScope, state, node.docRect(baseRect))
+                    drawBitmap(drawScope, state, node.docRect(baseRect), overlap = true)
                 }
             }
         }
@@ -1137,7 +1107,7 @@ public class Page internal constructor(
             val state = node.bitmap
 
             if (state != null && !state.isRecycled()) {
-                drawBitmap(drawScope, state, node.docRect(baseRect))
+                drawBitmap(drawScope, state, node.docRect(baseRect), overlap = true)
             }
         }
     }
@@ -1149,12 +1119,31 @@ public class Page internal constructor(
      *      ceil(right)
      * 这种向外扩张方式。
      * 相邻 tile 共用同一条计算后的边界。
+     *
+     * overlap = true 时把非页面边缘的右/下边界多画 1 个文档像素，
+     * 覆盖非整数缩放下 GPU 抗锯齿/双线性采样产生的 1px 接缝。
      */
-    private fun drawBitmap(drawScope: DrawScope, state: BitmapState, rect: Rect) {
+    private fun drawBitmap(
+        drawScope: DrawScope,
+        state: BitmapState,
+        rect: Rect,
+        overlap: Boolean = false
+    ) {
         val left = round(rect.left).toInt()
         val top = round(rect.top).toInt()
-        val right = round(rect.right).toInt()
-        val bottom = round(rect.bottom).toInt()
+        var right = round(rect.right).toInt()
+        var bottom = round(rect.bottom).toInt()
+
+        if (overlap) {
+            val pageRight = round(baseRect.right).toInt()
+            val pageBottom = round(baseRect.bottom).toInt()
+            if (right < pageRight) {
+                right += 1
+            }
+            if (bottom < pageBottom) {
+                bottom += 1
+            }
+        }
 
         drawScope.drawImage(
             image = state.bitmap,
@@ -1324,13 +1313,6 @@ public class Page internal constructor(
          * 真正长期缓存由 ImageCache 管理。
          */
         const val MAX_RETAINED_TILES = 4
-
-        /**
-         * LOD 迟滞。
-         */
-        const val LEVEL_HYSTERESIS_BLUR = 1.10f
-
-        const val LEVEL_HYSTERESIS_OVERSCALE = 1.30f
 
         /**
          * 明确失败后的重试间隔。

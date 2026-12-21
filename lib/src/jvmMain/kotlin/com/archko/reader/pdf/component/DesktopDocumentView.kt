@@ -25,6 +25,8 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isCtrlPressed as isPointerCtrlPressed
+import androidx.compose.ui.input.pointer.isMetaPressed as isPointerMetaPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntSize
@@ -36,6 +38,7 @@ import com.archko.reader.pdf.state.AnnotationManager
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
 
 /**
  * 桌面端文档视图
@@ -75,6 +78,7 @@ public fun DesktopDocumentView(
     styleRequest: ReflowStyleRequest? = null,
     onStyleApplied: ((pageCount: Int, pageIndex: Int) -> Unit)? = null,
     closeDecoderOnShutdown: Boolean = true,
+    focusRequester: FocusRequester? = null,
 ) {
     // 平台判断
     val isMacOs by remember {
@@ -84,7 +88,7 @@ public fun DesktopDocumentView(
     }
 
     // 焦点请求器
-    val focusRequester = remember { FocusRequester() }
+    val docFocusRequester = focusRequester ?: remember { FocusRequester() }
 
     // 滚轮/触控板滚动的 tile 刷新节流，避免每个滚轮事件都重建 tile
     val lastScrollTileRefreshAt = remember { AtomicLong(0L) }
@@ -162,6 +166,29 @@ public fun DesktopDocumentView(
             request = true
         )
         stateHolder.offset.value = stateHolder.pageViewState.viewOffset
+    }
+
+    // 以指定位置为中心缩放，供滚轮与触控板手势共用
+    val applyZoomAt: (Float, Offset, Boolean) -> Unit = { newZoom, pivot, request ->
+        val targetZoom = newZoom.coerceIn(0.5f, 5.0f)
+        val currentZoom = stateHolder.vZoom.value
+        if (currentZoom > 0f && targetZoom != currentZoom) {
+            handleZoom(
+                targetZoom,
+                pivot.x,
+                pivot.y,
+                currentZoom,
+                stateHolder.offset.value,
+                stateHolder.pageViewState,
+                stateHolder.viewSize.value,
+                stateHolder.orientation.value
+            ) { newOffset, newVZoom ->
+                stateHolder.offset.value = newOffset
+                stateHolder.vZoom.value = newVZoom
+                stateHolder.pageViewState.updateViewport(newVZoom, newOffset, request)
+                stateHolder.offset.value = stateHolder.pageViewState.viewOffset
+            }
+        }
     }
 
     // 桌面端特有的键盘事件处理器
@@ -451,15 +478,24 @@ public fun DesktopDocumentView(
             onTapNonPageArea = { onTapNonPageArea?.invoke(it) },
             onPageChanged = { onPageChanged?.invoke(it) },
             modifier = Modifier
-                .focusRequester(focusRequester)
+                .focusRequester(docFocusRequester)
                 .focusable()
                 .onPointerEvent(PointerEventType.Scroll) { event ->
-                    val rawScrollDelta =
-                        event.changes.firstOrNull()?.scrollDelta ?: return@onPointerEvent
+                    val change = event.changes.firstOrNull() ?: return@onPointerEvent
+                    val rawScrollDelta = change.scrollDelta
                     val scrollAmount = Offset(
                         x = if (isMacOs) -rawScrollDelta.x else rawScrollDelta.x,
                         y = if (isMacOs) -rawScrollDelta.y else rawScrollDelta.y
                     )
+
+                    if ((event.keyboardModifiers.isPointerCtrlPressed || event.keyboardModifiers.isPointerMetaPressed)
+                        && scrollAmount.y != 0f
+                    ) {
+                        val zoomFactor = 1.1f.pow(scrollAmount.y.coerceIn(-5f, 5f))
+                        applyZoomAt(stateHolder.vZoom.value * zoomFactor, change.position, true)
+                        change.consume()
+                        return@onPointerEvent
+                    }
 
                     val scrollMultiplier = 30f
                     val maxX =
@@ -493,6 +529,38 @@ public fun DesktopDocumentView(
                         requestTiles
                     )
                     stateHolder.offset.value = stateHolder.pageViewState.viewOffset
+                }
+                .onPointerEvent(PointerEventType.ScaleStart) {
+                    if (gestureMode == GestureMode.VIEW) {
+                        stateHolder.tapDelayJob.value?.cancel()
+                        stateHolder.flingJob.value?.cancel()
+                        stateHolder.pageViewState.beginInteraction()
+                    }
+                }
+                .onPointerEvent(PointerEventType.ScaleChange) { event ->
+                    if (gestureMode == GestureMode.VIEW) {
+                        val change = event.changes.firstOrNull() ?: return@onPointerEvent
+                        val scaleFactor = change.scaleFactor
+                        if (scaleFactor > 0f && scaleFactor != 1f) {
+                            applyZoomAt(
+                                stateHolder.vZoom.value * scaleFactor,
+                                change.position,
+                                false
+                            )
+                            change.consume()
+                        }
+                    }
+                }
+                .onPointerEvent(PointerEventType.ScaleEnd) {
+                    if (gestureMode == GestureMode.VIEW) {
+                        stateHolder.pageViewState.endInteraction()
+                        stateHolder.pageViewState.updateViewport(
+                            stateHolder.vZoom.value,
+                            stateHolder.offset.value,
+                            request = true
+                        )
+                        stateHolder.offset.value = stateHolder.pageViewState.viewOffset
+                    }
                 }
                 .onKeyEvent(handleKeyboardEvent),
         )
@@ -530,7 +598,7 @@ public fun DesktopDocumentView(
     // 延迟请求焦点，确保 pointerInput 已经初始化且 viewSize 已确定
     LaunchedEffect(stateHolder.viewSize.value) {
         if (stateHolder.viewSize.value != IntSize.Zero) {
-            focusRequester.requestFocus()
+            docFocusRequester.requestFocus()
         }
     }
 }

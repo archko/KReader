@@ -4,8 +4,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.onSizeChanged
@@ -106,6 +109,7 @@ private fun ToolbarContent(
     onStartSpeaking: (Int, ImageDecoder, SpeechService) -> Unit,
     isReflow: Boolean,
     onToggleReflow: () -> Unit,
+    onRequestDocumentFocus: () -> Unit = {},
 ) {
     Surface(
         color = Color(0xff000000),
@@ -130,7 +134,7 @@ private fun ToolbarContent(
                 .padding(horizontal = 8.dp, vertical = 0.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            IconButton(onClick = { onCloseDocument?.invoke() }) {
+            ToolbarIconButton(onRequestDocumentFocus, onClick = { onCloseDocument?.invoke() }) {
                 Icon(
                     painter = painterResource(Res.drawable.ic_back),
                     contentDescription = stringResource(Res.string.back),
@@ -145,7 +149,7 @@ private fun ToolbarContent(
             )
 
             if (columnCount <= 1) {
-                IconButton(onClick = { onOrientationChange() }) {
+                ToolbarIconButton(onRequestDocumentFocus, onClick = { onOrientationChange() }) {
                     Icon(
                         painter = painterResource(if (isVertical) Res.drawable.ic_vertical else Res.drawable.ic_horizontal),
                         contentDescription = if (isVertical) stringResource(Res.string.vertical) else stringResource(
@@ -158,7 +162,8 @@ private fun ToolbarContent(
 
             if (showColumn && isVertical) {
                 if (columnCount == 1) {
-                    IconButton(
+                    ToolbarIconButton(
+                        onRequestDocumentFocus,
                         onClick = { onColumnCountChanged(2) },
                     ) {
                         Icon(
@@ -168,7 +173,8 @@ private fun ToolbarContent(
                         )
                     }
                 } else {
-                    IconButton(
+                    ToolbarIconButton(
+                        onRequestDocumentFocus,
                         onClick = { onColumnCountChanged(1) },
                     ) {
                         Icon(
@@ -183,7 +189,7 @@ private fun ToolbarContent(
             if (FileTypeUtils.isDocumentFile(currentPath)) {
                 val isSpeaking by speechService.isSpeakingFlow.collectAsState()
 
-                IconButton(onClick = {
+                ToolbarIconButton(onRequestDocumentFocus, onClick = {
                     scope.launch {
                         onStartSpeaking(currentPage, decoder, speechService)
                     }
@@ -195,7 +201,8 @@ private fun ToolbarContent(
                     )
                 }
                 if (isSpeaking) {
-                    IconButton(
+                    ToolbarIconButton(
+                        onRequestDocumentFocus,
                         onClick = { onQueueDialogShow() }
                     ) {
                         Icon(
@@ -205,7 +212,7 @@ private fun ToolbarContent(
                         )
                     }
                 }
-                IconButton(onClick = {
+                ToolbarIconButton(onRequestDocumentFocus, onClick = {
                     var nMode = gestureMode
                     if (nMode == GestureMode.SELECTION) {
                         nMode = GestureMode.VIEW
@@ -220,7 +227,7 @@ private fun ToolbarContent(
                         tint = if (gestureMode == GestureMode.SELECTION) Color.Green else Color.White
                     )
                 }
-                IconButton(onClick = {
+                ToolbarIconButton(onRequestDocumentFocus, onClick = {
                     var nMode = gestureMode
                     if (nMode == GestureMode.DRAW) {
                         nMode = GestureMode.VIEW
@@ -237,7 +244,7 @@ private fun ToolbarContent(
                 }
             }
 
-            IconButton(onClick = {
+            ToolbarIconButton(onRequestDocumentFocus, onClick = {
                 val newZoom = vZoom + 0.1
                 if (newZoom <= 5f) {
                     onZoomChange(newZoom)
@@ -250,7 +257,7 @@ private fun ToolbarContent(
                 )
             }
 
-            IconButton(onClick = {
+            ToolbarIconButton(onRequestDocumentFocus, onClick = {
                 val newZoom = vZoom - 0.1
                 if (newZoom >= 0.51f) {
                     onZoomChange(newZoom)
@@ -263,7 +270,7 @@ private fun ToolbarContent(
                 )
             }
 
-            IconButton(onClick = {
+            ToolbarIconButton(onRequestDocumentFocus, onClick = {
                 onZoomChange(1.0)
             }) {
                 Icon(
@@ -276,8 +283,14 @@ private fun ToolbarContent(
             // 只有文档文件才显示其他按钮
             if (FileTypeUtils.isDocumentFile(currentPath)) {
                 var showCropMenu by remember { mutableStateOf(false) }
+                LaunchedEffect(showCropMenu) {
+                    if (!showCropMenu) {
+                        withFrameNanos { }
+                        onRequestDocumentFocus()
+                    }
+                }
                 Box {
-                    IconButton(onClick = { showCropMenu = true }) {
+                    ToolbarIconButton(onRequestDocumentFocus, onClick = { showCropMenu = true }) {
                         Icon(
                             painter = painterResource(
                                 when (cropMode) {
@@ -332,7 +345,7 @@ private fun ToolbarContent(
                 }
                 // 只有单文档文件才显示大纲按钮
                 if (FileTypeUtils.shouldShowOutline(paths)) {
-                    IconButton(onClick = { onOutlineDialogShow() }) {
+                    ToolbarIconButton(onRequestDocumentFocus, onClick = { onOutlineDialogShow() }) {
                         Icon(
                             painter = painterResource(Res.drawable.ic_toc),
                             contentDescription = stringResource(Res.string.outline),
@@ -342,7 +355,7 @@ private fun ToolbarContent(
                 }
 
                 if (!FileTypeUtils.isReflowable(currentPath)) {
-                    IconButton(onClick = { onToggleReflow() }) {
+                    ToolbarIconButton(onRequestDocumentFocus, onClick = { onToggleReflow() }) {
                         Icon(
                             painter = painterResource(Res.drawable.ic_reflow),
                             contentDescription = stringResource(Res.string.reflow),
@@ -352,7 +365,7 @@ private fun ToolbarContent(
                 }
 
                 if (FileTypeUtils.isReflowable(currentPath) && !isReflow) {
-                    IconButton(onClick = { onStyleDialogShow() }) {
+                    ToolbarIconButton(onRequestDocumentFocus, onClick = { onStyleDialogShow() }) {
                         Icon(
                             painter = painterResource(Res.drawable.ic_font),
                             contentDescription = stringResource(Res.string.font),
@@ -363,7 +376,7 @@ private fun ToolbarContent(
 
                 // AI按钮
                 if (FileTypeUtils.isDocumentFile(currentPath)) {
-                    IconButton(onClick = { onAIDialogShow() }) {
+                    ToolbarIconButton(onRequestDocumentFocus, onClick = { onAIDialogShow() }) {
                         Icon(
                             painter = painterResource(Res.drawable.ic_ai),
                             contentDescription = "AI助手",
@@ -374,7 +387,7 @@ private fun ToolbarContent(
 
                 // 书签按钮
                 if (FileTypeUtils.isDocumentFile(currentPath)) {
-                    IconButton(onClick = { onBookmarkDialogShow() }) {
+                    ToolbarIconButton(onRequestDocumentFocus, onClick = { onBookmarkDialogShow() }) {
                         Icon(
                             painter = painterResource(Res.drawable.ic_bookmark),
                             contentDescription = stringResource(Res.string.bookmark),
@@ -384,7 +397,7 @@ private fun ToolbarContent(
                 }
 
                 // 搜索按钮
-                IconButton(onClick = { onSearchBarShow() }) {
+                ToolbarIconButton(onRequestDocumentFocus, onClick = { onSearchBarShow() }) {
                     Icon(
                         painter = painterResource(Res.drawable.ic_search),
                         contentDescription = stringResource(Res.string.search),
@@ -393,7 +406,7 @@ private fun ToolbarContent(
                 }
             }
 
-            IconButton(onClick = { onThumbnailDialogShow() }) {
+            ToolbarIconButton(onRequestDocumentFocus, onClick = { onThumbnailDialogShow() }) {
                 Icon(
                     painter = painterResource(Res.drawable.ic_thumb),
                     contentDescription = "缩略图",
@@ -401,6 +414,25 @@ private fun ToolbarContent(
                 )
             }
         }
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun ToolbarIconButton(
+    onRequestDocumentFocus: () -> Unit,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    IconButton(
+        onClick = {
+            onClick()
+            onRequestDocumentFocus()
+        },
+        modifier = modifier.focusProperties { canFocus = false }
+    ) {
+        content()
     }
 }
 
@@ -435,6 +467,12 @@ fun CustomView(
     var isPasswordError by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val toaster = rememberToasterState()
+    val documentFocusRequester = remember { FocusRequester() }
+    val requestDocumentFocus: () -> Unit = remember {
+        {
+            runCatching { documentFocusRequester.requestFocus() }
+        }
+    }
 
     var showStyleDialog by remember { mutableStateOf(false) }
     var styleFontSize by remember { mutableFloatStateOf(FontCSSGenerator.getFontSize()) }
@@ -713,6 +751,16 @@ fun CustomView(
 
             var showQueueDialog by remember { mutableStateOf(false) }
 
+            val hasOpenDialog = showQueueDialog || showOutlineDialog || showThumbnailDialog ||
+                showManualCropDialog || showStyleDialog || showAIDialog ||
+                showAddBookmarkDialog || showSearchResultDialog
+            LaunchedEffect(hasOpenDialog, showSearchBar) {
+                if (!hasOpenDialog && !showSearchBar) {
+                    withFrameNanos { }
+                    requestDocumentFocus()
+                }
+            }
+
             // 阅读时长追踪
             val readingTimeTracker = remember { ReadingTimeTracker() }
 
@@ -951,6 +999,7 @@ fun CustomView(
                     },
                     isReflow = isReflow,
                     onToggleReflow = { toggleReflow() },
+                    onRequestDocumentFocus = requestDocumentFocus,
                 )
 
                 // 队列列表弹窗
@@ -1097,6 +1146,7 @@ fun CustomView(
                                 styleRequest = null
                             },
                             closeDecoderOnShutdown = false,
+                            focusRequester = documentFocusRequester,
                         )
                     }
 

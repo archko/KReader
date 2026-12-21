@@ -10,25 +10,25 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
-internal const val TILE_CONTENT_PX: Float = 1024f
-internal const val TILE_LONG_CONTENT_PX: Float = 1536f
+/**
+ * 单块 tile 在屏幕上的最大边长。
+ * 网格按当前显示尺寸切分，保证每块不超过这个像素预算。
+ */
+internal const val TILE_MAX_PX: Float = 1536f
 
 /**
- * level 以 1/8 档为步进，textureScale = 2^(level/8)。
- * 2 的幂档位会让纹理最多 2 倍于屏幕分辨率，tile 在屏幕上缩到 512px，
- * 可见 tile 数量随之翻几倍（放大后尤其明显），所以这里用细档位。
+ * 缩放档位按半个 octave 量化，每 0.5 个 octave 才切换一次网格/缓存档。
  */
-internal const val LEVEL_STEPS_PER_OCTAVE: Int = 8
-internal const val MIN_TILE_LEVEL: Int = -6 * LEVEL_STEPS_PER_OCTAVE
-internal const val MAX_TILE_LEVEL: Int = 8 * LEVEL_STEPS_PER_OCTAVE
+internal const val ZOOM_BUCKET_STEPS_PER_OCTAVE: Int = 2
 
-private const val TILE_COL_BITS = 24
-private const val TILE_ROW_BITS = 24
+private const val TILE_COL_BITS = 20
+private const val TILE_ROW_BITS = 20
 private const val TILE_COL_MASK = (1L shl TILE_COL_BITS) - 1
 private const val TILE_ROW_MASK = (1L shl TILE_ROW_BITS) - 1
 
 /**
  * 页内 tile 的唯一 key：level/row/col 打包成 Long。
+ * level 已包含 zoomBucket/cols/rows，24 位；row/col 各 20 位。
  * 查找时不再创建对象，也没有装箱/哈希分配。
  */
 internal fun tileKey(level: Int, row: Int, col: Int): Long {
