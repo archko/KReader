@@ -62,7 +62,7 @@ private const val max_zoom = 30f
 private val tap_page_keep_dp = 16.dp
 
 // 平移/惯性过程中重建 tile 的最小间隔，避免每帧都做完整重建
-private const val tile_refresh_interval_ms = 100L
+private const val tile_refresh_interval_ms = 32L
 
 /**
  * 文档视图状态封装

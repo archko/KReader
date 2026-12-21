@@ -14,7 +14,6 @@ import com.archko.reader.pdf.entity.APage
 import com.archko.reader.pdf.entity.CropMode
 import com.archko.reader.pdf.entity.Hyperlink
 import java.util.concurrent.atomic.AtomicBoolean
-import kotlinx.coroutines.launch
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.log2
@@ -789,7 +788,7 @@ public class Page internal constructor(
                     val newState = ImageCache.putPage(key, bitmap)
                     val acquired = newState.acquire()
 
-                    pageViewState.mainScope.launch {
+                    pageViewState.postToMain {
                         thumbLoading.set(false)
 
                         if (acquired &&
@@ -983,7 +982,7 @@ public class Page internal constructor(
                     val newState = ImageCache.putNode(node.cacheKey, bitmap)
                     val acquired = newState.acquire()
 
-                    pageViewState.mainScope.launch {
+                    pageViewState.postToMain {
                         // ---------------------------------------------
                         // 老任务已经失效
                         // ---------------------------------------------
@@ -994,7 +993,7 @@ public class Page internal constructor(
                             if (acquired) {
                                 ImageCache.releaseNode(newState)
                             }
-                            return@launch
+                            return@postToMain
                         }
 
                         // ---------------------------------------------

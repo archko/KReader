@@ -44,10 +44,7 @@ public class DecodeService(
 
     public fun submitTask(task: DecodeTask) {
         synchronized(lock) {
-            if (task.type == TaskType.NODE) {
-                // 同一 tile 只保留最后一次请求，避免 3s 重试时旧任务继续占队列
-                nodeQueue.removeAll { it.key == task.key }
-            }
+            // 提交线程只做 O(1) 入队；同 key 的旧任务由 worker 出队时按 pendingJobs 判定丢弃
             pendingJobs[task.key] = task
             when (task.type) {
                 TaskType.PAGE -> pageQueue.add(task)

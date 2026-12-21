@@ -735,7 +735,6 @@ public class PdfDecoder(
         patchX: Int,
         patchY: Int,
         decodeLink: Boolean,
-        useDisplayList: Boolean = false,
         pageOffsetX: Float = 0f,
         pageOffsetY: Float = 0f,
         scaleX: Float = scale,
@@ -749,17 +748,9 @@ public class PdfDecoder(
         val dev = AndroidDrawDevice(bitmap, patchX, patchY, 0, 0, bitmap.width, bitmap.height)
 
         try {
-            val displayList = if (useDisplayList) {
-                getDisplayList(index)
-            } else {
-                // 缩略图不主动创建 DisplayList，已有则复用
-                displayListCache[index]
-            }
-            if (displayList != null) {
-                displayList.run(dev, ctm, null)
-            } else {
-                getPage(index).run(dev, ctm, null)
-            }
+            // 缩略图和 tile 共用同一份 DisplayList，避免页面内容流被重复解析
+            val displayList = getDisplayList(index)
+            displayList.run(dev, ctm, null)
 
             // 在解码缩略图时同时解析链接
             parseLinksIfNeeded(index, false, decodeLink)
@@ -955,7 +946,7 @@ public class PdfDecoder(
 
             val start = System.currentTimeMillis()
             val bitmap = acquireReusableBitmap(outWidth, outHeight)
-            decode(index, scale, bitmap, patchX, patchY, false, true)
+            decode(index, scale, bitmap, patchX, patchY, false)
             Logger.d("PdfDecoder.renderPageRegion", "index:$index, cos:${System.currentTimeMillis() - start}, scale:$scale, w-h:$outWidth-$outHeight, offset:$patchX-$patchY, bounds:$region")
 
             /*val file = File(
@@ -986,8 +977,7 @@ public class PdfDecoder(
             bitmap,
             task.pageSliceBounds.left.toInt(),
             task.pageSliceBounds.top.toInt(),
-            false,
-            true
+            false
         )
 
         return bitmap.asImageBitmap()

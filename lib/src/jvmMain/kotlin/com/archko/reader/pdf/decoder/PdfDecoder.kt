@@ -702,7 +702,6 @@ public class PdfDecoder(public val documentInfo: DocumentInfo) : ImageDecoder, R
         patchX: Int,
         patchY: Int,
         decodeLink: Boolean,
-        useDisplayList: Boolean = false,
         pageOffsetX: Float = 0f,
         pageOffsetY: Float = 0f,
         scaleX: Float = scale,
@@ -727,17 +726,9 @@ public class PdfDecoder(public val documentInfo: DocumentInfo) : ImageDecoder, R
         ctm.translate(-(patchX / scale) + pageOffsetX, -(patchY / scale) + pageOffsetY)
 
         try {
-            val displayList = if (useDisplayList) {
-                getDisplayList(index)
-            } else {
-                // 缩略图不主动创建 DisplayList，已有则复用
-                displayListCache[index]
-            }
-            if (displayList != null) {
-                displayList.run(dev, ctm, null)
-            } else {
-                getPage(index).run(dev, ctm, null)
-            }
+            // 缩略图和 tile 共用同一份 DisplayList，避免页面内容流被重复解析
+            val displayList = getDisplayList(index)
+            displayList.run(dev, ctm, null)
 
             // 在解码缩略图时同时解析链接
             parseLinksIfNeeded(index, false, decodeLink)
@@ -944,7 +935,7 @@ public class PdfDecoder(public val documentInfo: DocumentInfo) : ImageDecoder, R
             Logger.d("PdfDecoder.renderPageRegion", "index:$index scale:$scale, w-h:$outWidth-$outHeight, offset:$patchX-$patchY, bounds:$region")
 
             val bitmap = acquireReusableBitmap(outWidth, outHeight)
-            return decode(index, scale, bitmap, patchX, patchY, false, true)
+            return decode(index, scale, bitmap, patchX, patchY, false)
         } catch (e: Exception) {
             Logger.d("PdfDecoder.renderPageRegion error", "$e")
             return CustomImageFetcher.createWhiteBitmap(outWidth, outHeight)

@@ -20,6 +20,8 @@ import com.archko.reader.pdf.entity.CropMode
 import com.archko.reader.pdf.entity.DocQuad
 import com.archko.reader.pdf.entity.Hyperlink
 import com.archko.reader.pdf.state.AnnotationManager
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -123,6 +125,42 @@ public class PageViewState(
 
     // 解码完成回到主线程统一使用的 scope，避免每次解码都新建 CoroutineScope
     internal val mainScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val mainPostQueue = ConcurrentLinkedQueue<() -> Unit>()
+    private val mainPostScheduled = AtomicBoolean(false)
+
+    /**
+     * 解码回调把发布操作投递到主线程：多个 tile 连续完成时合并到一次主线程调度里，
+     * 避免每个 tile 都新建一个协程并单独通知 Compose。
+     */
+    internal fun postToMain(block: () -> Unit) {
+        if (isShutdown) {
+            return
+        }
+        mainPostQueue.add(block)
+        scheduleMainPostDrain()
+    }
+
+    private fun scheduleMainPostDrain() {
+        if (!mainPostScheduled.compareAndSet(false, true)) {
+            return
+        }
+        mainScope.launch {
+            try {
+                while (true) {
+                    val action = mainPostQueue.poll() ?: break
+                    if (isShutdown) {
+                        break
+                    }
+                    action()
+                }
+            } finally {
+                mainPostScheduled.set(false)
+                if (!isShutdown && mainPostQueue.isNotEmpty()) {
+                    scheduleMainPostDrain()
+                }
+            }
+        }
+    }
 
     public var activeDrawingAnno: Pair<Int, AnnotationPath>? by mutableStateOf(null)
 
@@ -192,7 +230,7 @@ public class PageViewState(
                 }
 
                 override fun onFinish(pageNumber: Int) {
-                    mainScope.launch {
+                    postToMain {
                         onCropProbeFinished(
                             page,
                             success = page.aPage.autoCropBounds != null,
@@ -455,6 +493,7 @@ public class PageViewState(
         }
         isShutdown = true
         lastScannedVisible = null
+        mainPostQueue.clear()
         mainScope.cancel()
         pendingCropPages.clear()
         decodeService?.shutdown()
