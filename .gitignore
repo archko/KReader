@@ -26,3 +26,4 @@ composeApp/*.sh
 *.log
 .vscode
 picture
+.openidea

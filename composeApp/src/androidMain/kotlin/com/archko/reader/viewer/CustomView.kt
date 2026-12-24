@@ -651,11 +651,17 @@ fun CustomView(
         LaunchedEffect(currentPath, screenOrientation) {
             val activity = context as? ComponentActivity
             when (screenOrientation.toInt()) {
-                Configuration.ORIENTATION_PORTRAIT ->
+                Configuration.ORIENTATION_PORTRAIT -> {
                     activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    delay(150)
+                    applyFullScreen()
+                }
 
-                Configuration.ORIENTATION_LANDSCAPE ->
+                Configuration.ORIENTATION_LANDSCAPE -> {
                     activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                    delay(150)
+                    applyFullScreen()
+                }
             }
         }
 
