@@ -288,13 +288,22 @@ public class PageViewState(
         }
     }
 
-    public fun applyManualCrop(cropBounds: Rect) {
+    /**
+     * 手动切边。
+     * @param cropBounds 切边区域（页面像素坐标）
+     * @param sameParityPageIndex 不为 null 时只应用到与该页索引同奇偶的页面（不修改其他页的切边）
+     */
+    public fun applyManualCrop(cropBounds: Rect, sameParityPageIndex: Int? = null) {
         if (cropBounds.width <= 0f || cropBounds.height <= 0f) {
             return
         }
         pendingCropPages.clear()
+        val targetParity = sameParityPageIndex?.let { it and 1 }
         pages.forEach { page ->
             val aPage = page.aPage
+            if (targetParity != null && (aPage.index and 1) != targetParity) {
+                return@forEach
+            }
             val left = cropBounds.left.coerceIn(0f, aPage.width.toFloat())
             val top = cropBounds.top.coerceIn(0f, aPage.height.toFloat())
             val right = cropBounds.right.coerceIn(left, aPage.width.toFloat())

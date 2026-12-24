@@ -206,6 +206,7 @@ internal fun DocumentViewEffects(
     reflow: Long,
     cropMode: Int,
     manualCropRect: Rect? = null,
+    manualCropSameParityIndex: Int? = null,
     onManualCropApplied: (() -> Unit)? = null,
     speakingPageIndex: Int?,
     columnCount: Int,
@@ -323,10 +324,10 @@ internal fun DocumentViewEffects(
         }
     }
 
-    SideEffect(cropMode to manualCropRect) {
+    SideEffect(cropMode to manualCropRect to manualCropSameParityIndex) {
         pageViewState.setCropMode(cropMode)
         if (cropMode == CropMode.MANUAL && manualCropRect != null) {
-            pageViewState.applyManualCrop(manualCropRect)
+            pageViewState.applyManualCrop(manualCropRect, manualCropSameParityIndex)
             onManualCropApplied?.invoke()
         }
         offset.value = pageViewState.viewOffset

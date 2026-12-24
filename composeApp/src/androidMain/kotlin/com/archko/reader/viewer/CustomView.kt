@@ -509,6 +509,7 @@ fun CustomView(
     val scope = rememberCoroutineScope()
     var isCropMode by remember { mutableStateOf(cropMode) }
     var manualCropRect by remember { mutableStateOf<Rect?>(null) }
+    var manualCropSameParityIndex by remember { mutableStateOf<Int?>(null) }
     var isNeedPass by remember { mutableStateOf(false) }
 
     // 字体选择相关状态
@@ -1116,6 +1117,7 @@ fun CustomView(
                     initialZoom = initialZoom,
                     cropMode = isCropMode,
                     manualCropRect = manualCropRect,
+                    manualCropSameParityIndex = manualCropSameParityIndex,
                     onManualCropApplied = {
                         val path = currentDoc.path ?: currentDoc.uri ?: ""
                         scope.launch(Dispatchers.IO) {
@@ -1128,6 +1130,7 @@ fun CustomView(
                             )
                         }
                         manualCropRect = null
+                        manualCropSameParityIndex = null
                     },
                     speakingPageIndex = speakingPageIndex,
                     gestureMode = gestureMode,
@@ -1617,8 +1620,9 @@ fun CustomView(
                     page = aPage,
                     decoder = decoder!!,
                     initialCrop = aPage.manualCropBounds ?: aPage.autoCropBounds,
-                    onConfirm = { rect ->
+                    onConfirm = { rect, sameParityOnly ->
                         manualCropRect = rect
+                        manualCropSameParityIndex = if (sameParityOnly) aPage.index else null
                         isCropMode = CropMode.MANUAL
                         showManualCropDialog = false
                     },

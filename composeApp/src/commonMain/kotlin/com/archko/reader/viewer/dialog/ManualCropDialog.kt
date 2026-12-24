@@ -55,7 +55,7 @@ fun ManualCropDialog(
     page: APage,
     decoder: ImageDecoder,
     initialCrop: Rect?,
-    onConfirm: (Rect) -> Unit,
+    onConfirm: (rect: Rect, sameParityOnly: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var preview by remember(page.index) { mutableStateOf<ImageBitmap?>(null) }
@@ -140,8 +140,10 @@ fun ManualCropDialog(
                 val top = (cropRect.top * page.height).toInt()
                 val right = (page.width - cropRect.right * page.width).toInt()
                 val bottom = (page.height - cropRect.bottom * page.height).toInt()
+                val pageNumber = page.index + 1
+                val isOddPage = pageNumber % 2 == 1
                 Text(
-                    text = "左 $left  上 $top  右 $right  下 $bottom",
+                    text = "第 $pageNumber 页（${if (isOddPage) "奇数页" else "偶数页"}）  左 $left  上 $top  右 $right  下 $bottom",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -153,19 +155,17 @@ fun ManualCropDialog(
                     TextButton(onClick = onDismiss) {
                         Text(stringResource(Res.string.cancel))
                     }
-                    TextButton(
-                        onClick = {
-                            onConfirm(
-                                Rect(
-                                    cropRect.left * page.width,
-                                    cropRect.top * page.height,
-                                    cropRect.right * page.width,
-                                    cropRect.bottom * page.height
-                                )
-                            )
-                        }
-                    ) {
-                        Text(stringResource(Res.string.confirm))
+                    val bounds = Rect(
+                        cropRect.left * page.width,
+                        cropRect.top * page.height,
+                        cropRect.right * page.width,
+                        cropRect.bottom * page.height
+                    )
+                    TextButton(onClick = { onConfirm(bounds, true) }) {
+                        Text(if (isOddPage) "应用奇数页" else "应用偶数页")
+                    }
+                    TextButton(onClick = { onConfirm(bounds, false) }) {
+                        Text("应用全部页面")
                     }
                 }
             }

@@ -506,6 +506,7 @@ fun CustomView(
 
     var isCropMode by remember { mutableStateOf(cropMode) }
     var manualCropRect by remember { mutableStateOf<Rect?>(null) }
+    var manualCropSameParityIndex by remember { mutableStateOf<Int?>(null) }
     var isNeedPass by remember { mutableStateOf(false) }
     var pathConfig by remember { mutableStateOf(PathConfig()) }
 
@@ -1119,6 +1120,7 @@ fun CustomView(
                             zoom = vZoom,
                             cropMode = isCropMode,
                             manualCropRect = manualCropRect,
+                            manualCropSameParityIndex = manualCropSameParityIndex,
                             onManualCropApplied = {
                                 val path = currentDoc.path ?: currentDoc.uri ?: ""
                                 scope.launch(Dispatchers.IO) {
@@ -1131,6 +1133,7 @@ fun CustomView(
                                     )
                                 }
                                 manualCropRect = null
+                                manualCropSameParityIndex = null
                             },
                             speakingPageIndex = speakingPageIndex,
                             gestureMode = gestureMode,
@@ -1303,8 +1306,9 @@ fun CustomView(
                             page = aPage,
                             decoder = decoder!!,
                             initialCrop = aPage.manualCropBounds ?: aPage.autoCropBounds,
-                            onConfirm = { rect ->
+                            onConfirm = { rect, sameParityOnly ->
                                 manualCropRect = rect
+                                manualCropSameParityIndex = if (sameParityOnly) aPage.index else null
                                 isCropMode = CropMode.MANUAL
                                 showManualCropDialog = false
                             },
