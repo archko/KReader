@@ -59,96 +59,34 @@ public class MuPdfStructuredTextImpl(
     private val nativeStructuredText: Any // 实际的MuPDF StructuredText对象
 ) : StructuredText {
 
-    // 暂时是无用的,但必须返回一个矩形
     override fun highlight(startPoint: PagePoint, endPoint: PagePoint): Array<MuPdfQuad> {
         return try {
-            // 完全绕过MuPDF的智能选择，直接基于坐标创建选择区域
-            val left = minOf(startPoint.x, endPoint.x)
-            val top = minOf(startPoint.y, endPoint.y)
-            val right = maxOf(startPoint.x, endPoint.x)
-            val bottom = maxOf(startPoint.y, endPoint.y)
-
-            Logger.d("highlight", "使用坐标选择 start:($startPoint) end:($endPoint) -> rect:($left,$top,$right,$bottom)")
-
-            // 只有当起始点和结束点不同时才创建选择区域
-            if (left != right || top != bottom) {
-                val quad = MuPdfQuad(
-                    ul_x = left, ul_y = top,      // 左上角
-                    ur_x = right, ur_y = top,     // 右上角
-                    ll_x = left, ll_y = bottom,   // 左下角
-                    lr_x = right, lr_y = bottom   // 右下角
+            val structuredText = nativeStructuredText as com.artifex.mupdf.fitz.StructuredText
+            val nativeStart = com.artifex.mupdf.fitz.Point(startPoint.x, startPoint.y)
+            val nativeEnd = com.artifex.mupdf.fitz.Point(endPoint.x, endPoint.y)
+            val nativeQuads = structuredText.highlight(nativeStart, nativeEnd)
+            nativeQuads?.map { quad ->
+                MuPdfQuad(
+                    ul_x = quad.ul_x, ul_y = quad.ul_y,
+                    ur_x = quad.ur_x, ur_y = quad.ur_y,
+                    ll_x = quad.ll_x, ll_y = quad.ll_y,
+                    lr_x = quad.lr_x, lr_y = quad.lr_y
                 )
-                arrayOf(quad)
-            } else {
-                emptyArray()
-            }
+            }?.toTypedArray() ?: emptyArray()
         } catch (e: Exception) {
-                emptyArray()
-            }
+            Logger.e("MuPDF highlight error", "${e.message}", e)
+            emptyArray()
         }
+    }
 
-    // 真正选中文本的方法
     override fun selectText(index: Int, startPoint: PagePoint, endPoint: PagePoint): String {
         return try {
             val structuredText = nativeStructuredText as com.artifex.mupdf.fitz.StructuredText
-
-            // 尝试使用MuPDF的文本提取，但如果结果包含整行，则使用坐标基础的方法
             val nativeStart = com.artifex.mupdf.fitz.Point(startPoint.x, startPoint.y)
             val nativeEnd = com.artifex.mupdf.fitz.Point(endPoint.x, endPoint.y)
-
-            val left = minOf(startPoint.x, endPoint.x)
-            val top = minOf(startPoint.y, endPoint.y)
-            val right = maxOf(startPoint.x, endPoint.x)
-            val bottom = maxOf(startPoint.y, endPoint.y)
-
-            // 尝试多种策略来获取精确的文本选择
-
-            // 策略1: 直接copy
-            val directCopy = structuredText.copy(nativeStart, nativeEnd) ?: ""
-
-            // 策略2: 使用稍微缩小的选择区域，避免触发MuPDF的智能扩展
-            val margin = 2.0f // 2个点的边距
-            val shrunkStart = com.artifex.mupdf.fitz.Point(
-                startPoint.x + margin,
-                startPoint.y + margin
-            )
-            val shrunkEnd = com.artifex.mupdf.fitz.Point(
-                endPoint.x - margin,
-                endPoint.y - margin
-            )
-            val shrunkCopy = try {
-                if (shrunkEnd.x > shrunkStart.x && shrunkEnd.y > shrunkStart.y) {
-                    structuredText.copy(shrunkStart, shrunkEnd) ?: ""
-                } else {
-                    ""
-                }
-            } catch (e: Exception) {
-                ""
-            }
-
-            Logger.d("copy", "选择区域: ($left,$top,$right,$bottom)")
-            //println("copy: 直接复制长度: ${directCopy.length}, 内容: '$directCopy'")
-            //println("copy: 缩小复制长度: ${shrunkCopy.length}, 内容: '$shrunkCopy'")
-
-            // 选择最合适的结果
-            when {
-                shrunkCopy.isNotBlank() && shrunkCopy.length < directCopy.length -> {
-                    Logger.d("copy", "使用缩小选择结果")
-                    shrunkCopy
-                }
-
-                directCopy.isNotBlank() -> {
-                    Logger.d("copy", "使用直接选择结果")
-                    directCopy
-                }
-
-                else -> {
-                    "选中区域 (${(right - left).toInt()}x${(bottom - top).toInt()})"
-                }
-            }
+            structuredText.copy(nativeStart, nativeEnd) ?: ""
         } catch (e: Exception) {
-            Logger.d("MuPDF copy error", "${e.message}")
-            // 降级到简单实现
+            Logger.e("MuPDF copy error", "${e.message}", e)
             ""
         }
     }

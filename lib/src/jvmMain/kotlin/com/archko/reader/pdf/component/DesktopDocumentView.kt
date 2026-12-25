@@ -110,18 +110,6 @@ public fun DesktopDocumentView(
         closeDecoderOnShutdown = closeDecoderOnShutdown,
     )
 
-    // 创建文本选择器
-    val textSelector = remember {
-        createTextSelector(currentPath) { pageIndex ->
-            val structuredText = decoder.getStructuredText(pageIndex)
-            if (structuredText != null) {
-                createStructuredTextImpl(currentPath, structuredText)
-            } else {
-                null
-            }
-        }
-    }
-
     // 所有副作用效果
     DocumentViewEffects(
         state = stateHolder,
@@ -571,27 +559,18 @@ public fun DesktopDocumentView(
         DocumentViewCanvas(
             state = stateHolder,
             viewSize = stateHolder.viewSize.value,
+            showSelectionHandles = gestureMode == GestureMode.SELECTION,
         )
 
         // 文本操作工具栏
         TextActionToolbarWrapper(
-            show = stateHolder.showTextActionToolbar.value,
-            selectedPage = stateHolder.selectedPage.value,
-            textSelector = textSelector,
+            state = stateHolder,
             onCopy = { text ->
                 Logger.d("复制文本", "$text")
-                stateHolder.showTextActionToolbar.value = false
-                stateHolder.selectedPage.value?.clearTextSelection()
-                stateHolder.selectedPage.value = null
-                stateHolder.selectionStartPos.value = null
-                stateHolder.selectionEndPos.value = null
+                stateHolder.clearTextSelection()
             },
             onDismiss = {
-                stateHolder.showTextActionToolbar.value = false
-                stateHolder.selectedPage.value?.clearTextSelection()
-                stateHolder.selectedPage.value = null
-                stateHolder.selectionStartPos.value = null
-                stateHolder.selectionEndPos.value = null
+                stateHolder.clearTextSelection()
             }
         )
     }

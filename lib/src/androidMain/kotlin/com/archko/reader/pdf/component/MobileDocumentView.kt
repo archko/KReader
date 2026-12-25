@@ -3,7 +3,6 @@ import com.archko.reader.pdf.util.Logger
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.onSizeChanged
@@ -67,18 +66,6 @@ public fun MobileDocumentView(
         closeDecoderOnShutdown = closeDecoderOnShutdown,
     )
 
-    // 创建文本选择器
-    val textSelector = remember {
-        createTextSelector(currentPath) { pageIndex ->
-            val structuredText = decoder.getStructuredText(pageIndex)
-            if (structuredText != null) {
-                createStructuredTextImpl(currentPath, structuredText)
-            } else {
-                null
-            }
-        }
-    }
-
     // 所有副作用效果
     DocumentViewEffects(
         state = stateHolder,
@@ -141,27 +128,18 @@ public fun MobileDocumentView(
         DocumentViewCanvas(
             state = stateHolder,
             viewSize = stateHolder.viewSize.value,
+            showSelectionHandles = gestureMode == GestureMode.SELECTION,
         )
 
         // 文本操作工具栏
         TextActionToolbarWrapper(
-            show = stateHolder.showTextActionToolbar.value,
-            selectedPage = stateHolder.selectedPage.value,
-            textSelector = textSelector,
+            state = stateHolder,
             onCopy = { text ->
                 Logger.d("复制文本", "$text")
-                stateHolder.showTextActionToolbar.value = false
-                stateHolder.selectedPage.value?.clearTextSelection()
-                stateHolder.selectedPage.value = null
-                stateHolder.selectionStartPos.value = null
-                stateHolder.selectionEndPos.value = null
+                stateHolder.clearTextSelection()
             },
             onDismiss = {
-                stateHolder.showTextActionToolbar.value = false
-                stateHolder.selectedPage.value?.clearTextSelection()
-                stateHolder.selectedPage.value = null
-                stateHolder.selectionStartPos.value = null
-                stateHolder.selectionEndPos.value = null
+                stateHolder.clearTextSelection()
             }
         )
     }

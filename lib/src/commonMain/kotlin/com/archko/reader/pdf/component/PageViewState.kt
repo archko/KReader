@@ -1175,15 +1175,14 @@ public class PageViewState(
             val docQuad = selector.quadToScreenQuad(quad) { x, y ->
                 page.geometry.originalToDoc(x, y, page.baseRect)
             }
-            val left = minOf(docQuad.ul.x, docQuad.ur.x, docQuad.ll.x, docQuad.lr.x)
-            val top = minOf(docQuad.ul.y, docQuad.ur.y, docQuad.ll.y, docQuad.lr.y)
-            val right = maxOf(docQuad.ul.x, docQuad.ur.x, docQuad.ll.x, docQuad.lr.x)
-            val bottom = maxOf(docQuad.ul.y, docQuad.ur.y, docQuad.ll.y, docQuad.lr.y)
-            drawScope.drawRect(
-                color = color,
-                topLeft = Offset(left, top),
-                size = GeomSize(right - left, bottom - top)
-            )
+            val path = Path().apply {
+                moveTo(docQuad.ul.x, docQuad.ul.y)
+                lineTo(docQuad.ur.x, docQuad.ur.y)
+                lineTo(docQuad.lr.x, docQuad.lr.y)
+                lineTo(docQuad.ll.x, docQuad.ll.y)
+                close()
+            }
+            drawScope.drawPath(color = color, path = path)
         }
     }
 

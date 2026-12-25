@@ -1231,27 +1231,48 @@ public class Page internal constructor(
         return true
     }
 
+    private fun applyTextSelection(startPoint: PagePoint, endPoint: PagePoint) {
+        if (startPoint == endPoint) {
+            currentSelection = TextSelection(
+                startPoint = startPoint,
+                endPoint = endPoint,
+                text = "",
+                quads = emptyArray()
+            )
+            return
+        }
+
+        val structText = structuredText ?: return
+        val quads = structText.highlight(startPoint, endPoint)
+        val selectedText = structText.selectText(index, startPoint, endPoint)
+        currentSelection = TextSelection(
+            startPoint = startPoint,
+            endPoint = endPoint,
+            text = selectedText,
+            quads = quads
+        )
+    }
+
     public fun updateTextSelection(docX: Float, docY: Float) {
         if (!isSelecting || selectionStartPoint == null) {
             return
         }
 
-        val structText = structuredText ?: return
-        val startPoint = currentSelection?.startPoint ?: return
+        val selection = currentSelection ?: return
         val original = geometry.docToOriginal(docX, docY, baseRect)
-        val endPoint = PagePoint(original.x, original.y)
+        applyTextSelection(selection.startPoint, PagePoint(original.x, original.y))
+    }
 
-        if (startPoint.x != endPoint.x || startPoint.y != endPoint.y) {
-            val quads = structText.highlight(startPoint, endPoint)
-            val selectedText = structText.selectText(index, startPoint, endPoint)
+    public fun updateTextSelectionStart(docX: Float, docY: Float) {
+        val selection = currentSelection ?: return
+        val original = geometry.docToOriginal(docX, docY, baseRect)
+        applyTextSelection(PagePoint(original.x, original.y), selection.endPoint)
+    }
 
-            currentSelection = TextSelection(
-                startPoint = startPoint,
-                endPoint = endPoint,
-                text = selectedText,
-                quads = quads
-            )
-        }
+    public fun updateTextSelectionEnd(docX: Float, docY: Float) {
+        val selection = currentSelection ?: return
+        val original = geometry.docToOriginal(docX, docY, baseRect)
+        applyTextSelection(selection.startPoint, PagePoint(original.x, original.y))
     }
 
     public fun endTextSelection(): TextSelection? {

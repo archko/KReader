@@ -15,14 +15,15 @@ import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
@@ -30,8 +31,10 @@ import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.input.pointer.util.VelocityTracker
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalViewConfiguration
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -55,6 +58,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.roundToInt
 
 private const val max_zoom = 30f
 
@@ -81,6 +85,7 @@ internal class DocumentViewState(
     val showTextActionToolbar: MutableState<Boolean>,
     val selectionStartPos: MutableState<Offset?>,
     val selectionEndPos: MutableState<Offset?>,
+    val toolbarBounds: MutableState<Rect>,
     // 绘图相关状态
     val drawingPoints: MutableList<Offset>,
     val activeDrawingPage: MutableState<Int>,
@@ -89,7 +94,17 @@ internal class DocumentViewState(
     val lastTapTime: MutableState<Long>,
     val tapDelayJob: MutableState<Job?>,
     val scope: CoroutineScope,
-)
+) {
+    internal fun clearTextSelection() {
+        selectedPage.value?.clearTextSelection()
+        selectedPage.value = null
+        showTextActionToolbar.value = false
+        selectionStartPos.value = null
+        selectionEndPos.value = null
+        isTextSelecting.value = false
+        toolbarBounds.value = Rect.Zero
+    }
+}
 
 /**
  * 记住文档视图状态
@@ -160,6 +175,7 @@ internal fun rememberDocumentViewState(
     val showTextActionToolbar = remember { mutableStateOf(false) }
     val selectionStartPos = remember { mutableStateOf<Offset?>(null) }
     val selectionEndPos = remember { mutableStateOf<Offset?>(null) }
+    val toolbarBounds = remember { mutableStateOf(Rect.Zero) }
 
     val drawingPoints = remember { mutableListOf<Offset>() }
     // 直接持有 MutableIntState，避免 by 解构后又用 mutableStateOf 包一层
@@ -178,6 +194,7 @@ internal fun rememberDocumentViewState(
         showTextActionToolbar = showTextActionToolbar,
         selectionStartPos = selectionStartPos,
         selectionEndPos = selectionEndPos,
+        toolbarBounds = toolbarBounds,
         drawingPoints = drawingPoints,
         activeDrawingPage = activeDrawingPage,
         flingJob = flingJob,
@@ -456,42 +473,167 @@ internal fun CommonGestureHandler(
 
     val viewConfiguration = LocalViewConfiguration.current
     val tapPageKeepPx = with(LocalDensity.current) { tap_page_keep_dp.toPx() }
+    val handleWidthPx = with(LocalDensity.current) { TextSelectionHandleWidth.toPx() }
+    val handleHeightPx = with(LocalDensity.current) { TextSelectionHandleHeight.toPx() }
+    val handleHitPaddingPx = with(LocalDensity.current) { 10.dp.toPx() }
 
     Box(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Transparent)
-            .pointerInput(viewSize, gestureMode, pathConfig, tapPageKeepPx) {
+            .pointerInput(viewSize, gestureMode, pathConfig, tapPageKeepPx, handleWidthPx, handleHeightPx, handleHitPaddingPx) {
                 when (gestureMode) {
                     GestureMode.SELECTION -> {
-                        detectDragGestures(
-                            onDragStart = { pos ->
-                                isTextSelecting.value = true
-                                selectionStartPos.value = pos
-                                showTextActionToolbar.value = false
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            state.tapDelayJob.value?.cancel()
 
-                                val doc = pageViewState.viewport.toDoc(pos)
-                                val clickedPageIndex =
-                                    ViewUtils.calculateClickedPage(doc, pageViewState)
-                                pageViewState.pages.getOrNull(clickedPageIndex)?.let {
-                                    it.startTextSelection(doc.x, doc.y)
-                                    selectedPage.value = it
-                                }
-                            },
-                            onDrag = { change, _ ->
-                                change.consume()
-                                selectionEndPos.value = change.position
-                                val doc = pageViewState.viewport.toDoc(change.position)
-                                selectedPage.value?.updateTextSelection(doc.x, doc.y)
-                            },
-                            onDragEnd = {
-                                val selection = selectedPage.value?.endTextSelection()
-                                isTextSelecting.value = false
-                                if (selection != null && selection.text.isNotBlank()) {
-                                    showTextActionToolbar.value = true
+                            // 点在浮条上时交给浮条内的按钮处理，避免空白区域触发新的选择。
+                            val currentToolbarBounds = state.toolbarBounds.value
+                            if (showTextActionToolbar.value &&
+                                currentToolbarBounds.width > 0f &&
+                                currentToolbarBounds.height > 0f &&
+                                currentToolbarBounds.contains(down.position)
+                            ) {
+                                return@awaitEachGesture
+                            }
+
+                            val currentPage = selectedPage.value
+                            val currentSelection = currentPage?.currentSelection
+                            val hasVisibleSelection = currentSelection != null &&
+                                (currentSelection.text.isNotBlank() || currentSelection.quads.isNotEmpty())
+
+                            var activeHandle: SelectedHandle? = null
+                            if (currentPage != null && currentSelection != null && hasVisibleSelection) {
+                                val geometry = computeSelectionGeometry(
+                                    currentPage,
+                                    offset.value,
+                                    vZoom.value
+                                )
+                                if (geometry != null) {
+                                    // 以整个手柄（含水滴）的矩形作为可点击区域，而不是只判断端点附近。
+                                    val startBounds = Rect(
+                                        left = geometry.startHandle.x - handleWidthPx / 2f - handleHitPaddingPx,
+                                        top = geometry.startHandle.y - handleHeightPx - handleHitPaddingPx,
+                                        right = geometry.startHandle.x + handleWidthPx / 2f + handleHitPaddingPx,
+                                        bottom = geometry.startHandle.y + handleHitPaddingPx,
+                                    )
+                                    val endBounds = Rect(
+                                        left = geometry.endHandle.x - handleWidthPx / 2f - handleHitPaddingPx,
+                                        top = geometry.endHandle.y - handleHitPaddingPx,
+                                        right = geometry.endHandle.x + handleWidthPx / 2f + handleHitPaddingPx,
+                                        bottom = geometry.endHandle.y + handleHeightPx + handleHitPaddingPx,
+                                    )
+                                    val startCenter = Offset(geometry.startHandle.x, geometry.startHandle.y - handleHeightPx / 2f)
+                                    val endCenter = Offset(geometry.endHandle.x, geometry.endHandle.y + handleHeightPx / 2f)
+                                    val hitsStart = startBounds.contains(down.position)
+                                    val hitsEnd = endBounds.contains(down.position)
+                                    if (hitsStart && hitsEnd) {
+                                        activeHandle = if ((down.position - startCenter).getDistance() <=
+                                            (down.position - endCenter).getDistance()
+                                        ) {
+                                            SelectedHandle.START
+                                        } else {
+                                            SelectedHandle.END
+                                        }
+                                    } else if (hitsStart) {
+                                        activeHandle = SelectedHandle.START
+                                    } else if (hitsEnd) {
+                                        activeHandle = SelectedHandle.END
+                                    }
                                 }
                             }
-                        )
+
+                            if (activeHandle != null && currentPage != null) {
+                                // 拖动首尾手柄调整已有选区，不触发新的选择。
+                                isTextSelecting.value = true
+                                showTextActionToolbar.value = false
+                                val pointerId = down.id
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                    if (!change.pressed) {
+                                        break
+                                    }
+                                    if (change.positionChanged()) {
+                                        change.consume()
+                                        val doc = pageViewState.viewport.toDoc(change.position)
+                                        when (activeHandle) {
+                                            SelectedHandle.START ->
+                                                currentPage.updateTextSelectionStart(doc.x, doc.y)
+                                            SelectedHandle.END ->
+                                                currentPage.updateTextSelectionEnd(doc.x, doc.y)
+                                        }
+                                        selectionEndPos.value = change.position
+                                    }
+                                }
+                                isTextSelecting.value = false
+                                val finalSelection = currentPage.endTextSelection()
+                                if (finalSelection != null) {
+                                    showTextActionToolbar.value = true
+                                } else {
+                                    state.clearTextSelection()
+                                }
+                                return@awaitEachGesture
+                            }
+
+                            // 普通拖拽：创建新的文本选择；轻点空白：清除当前选区。
+                            val pointerId = down.id
+                            val touchSlop = viewConfiguration.touchSlop
+                            var isDragging = false
+                            while (true) {
+                                val event = awaitPointerEvent()
+                                val change = event.changes.firstOrNull { it.id == pointerId } ?: break
+                                if (!change.pressed) {
+                                    break
+                                }
+                                if (!isDragging) {
+                                    if ((change.position - down.position).getDistance() > touchSlop) {
+                                        isDragging = true
+                                        isTextSelecting.value = true
+                                        showTextActionToolbar.value = false
+
+                                        val startDoc = pageViewState.viewport.toDoc(down.position)
+                                        val clickedPageIndex =
+                                            ViewUtils.calculateClickedPage(startDoc, pageViewState)
+                                        val targetPage = pageViewState.pages.getOrNull(clickedPageIndex)
+                                        if (targetPage != null) {
+                                            selectedPage.value?.clearTextSelection()
+                                            targetPage.startTextSelection(startDoc.x, startDoc.y)
+                                            selectedPage.value = targetPage
+                                            selectionStartPos.value = down.position
+
+                                            val doc = pageViewState.viewport.toDoc(change.position)
+                                            targetPage.updateTextSelection(doc.x, doc.y)
+                                            selectionEndPos.value = change.position
+                                        }
+                                        change.consume()
+                                    }
+                                } else {
+                                    val targetPage = selectedPage.value
+                                    if (targetPage != null) {
+                                        val doc = pageViewState.viewport.toDoc(change.position)
+                                        targetPage.updateTextSelection(doc.x, doc.y)
+                                        selectionEndPos.value = change.position
+                                    }
+                                    change.consume()
+                                }
+                            }
+
+                            if (isDragging) {
+                                isTextSelecting.value = false
+                                val selection = selectedPage.value?.endTextSelection()
+                                if (selection != null) {
+                                    showTextActionToolbar.value = true
+                                } else {
+                                    state.clearTextSelection()
+                                }
+                            } else if (showTextActionToolbar.value ||
+                                selectedPage.value?.currentSelection != null
+                            ) {
+                                state.clearTextSelection()
+                            }
+                        }
                     }
 
                     GestureMode.DRAW -> {
@@ -711,6 +853,7 @@ internal fun CommonGestureHandler(
 internal fun DocumentViewCanvas(
     state: DocumentViewState,
     viewSize: IntSize,
+    showSelectionHandles: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
     val pageViewState = state.pageViewState
@@ -737,7 +880,217 @@ internal fun DocumentViewCanvas(
                 pageViewState.drawOverlay(this)
             }
         }
+        if (showSelectionHandles) {
+            SelectionHandlesOverlay(state)
+        }
     }
+}
+
+private enum class SelectedHandle {
+    START,
+    END,
+}
+
+internal data class SelectionScreenGeometry(
+    val bounds: Rect,
+    val startHandle: Offset,
+    val endHandle: Offset,
+)
+
+/**
+ * 把当前选区换算到屏幕坐标：
+ * 包围盒用于定位浮条；首尾手柄分别对齐起点、终点所在的选区行。
+ */
+internal fun computeSelectionGeometry(
+    page: Page?,
+    offset: Offset,
+    zoom: Float,
+): SelectionScreenGeometry? {
+    val selection = page?.currentSelection ?: return null
+    val quads = selection.quads
+    if (quads.isEmpty()) return null
+    val geometry = page.geometry
+    val base = page.baseRect
+
+    fun toDoc(x: Float, y: Float): Offset = geometry.originalToDoc(x, y, base)
+    fun toScreen(point: Offset): Offset =
+        Offset(point.x * zoom + offset.x, point.y * zoom + offset.y)
+
+    var left = Float.MAX_VALUE
+    var top = Float.MAX_VALUE
+    var right = -Float.MAX_VALUE
+    var bottom = -Float.MAX_VALUE
+
+    fun includeDoc(point: Offset) {
+        val screen = toScreen(point)
+        if (screen.x < left) left = screen.x
+        if (screen.x > right) right = screen.x
+        if (screen.y < top) top = screen.y
+        if (screen.y > bottom) bottom = screen.y
+    }
+
+    fun cornersDoc(quad: MuPdfQuad): Array<Offset> = arrayOf(
+        toDoc(quad.ul_x, quad.ul_y),
+        toDoc(quad.ur_x, quad.ur_y),
+        toDoc(quad.ll_x, quad.ll_y),
+        toDoc(quad.lr_x, quad.lr_y),
+    )
+
+    quads.forEach { quad ->
+        cornersDoc(quad).forEach { includeDoc(it) }
+    }
+
+    fun midpoint(a: Offset, b: Offset): Offset = Offset((a.x + b.x) / 2f, (a.y + b.y) / 2f)
+
+    fun quadEdgeDistance(point: Offset, quad: MuPdfQuad): Float {
+        val corners = cornersDoc(quad)
+        val minX = minOf(corners[0].x, corners[1].x, corners[2].x, corners[3].x)
+        val maxX = maxOf(corners[0].x, corners[1].x, corners[2].x, corners[3].x)
+        val minY = minOf(corners[0].y, corners[1].y, corners[2].y, corners[3].y)
+        val maxY = maxOf(corners[0].y, corners[1].y, corners[2].y, corners[3].y)
+        val dx = when {
+            point.x < minX -> minX - point.x
+            point.x > maxX -> point.x - maxX
+            else -> 0f
+        }
+        val dy = when {
+            point.y < minY -> minY - point.y
+            point.y > maxY -> point.y - maxY
+            else -> 0f
+        }
+        return dx * dx + dy * dy
+    }
+
+    fun nearestQuad(point: Offset): MuPdfQuad {
+        var nearest = quads[0]
+        var nearestDistance = quadEdgeDistance(point, nearest)
+        for (index in 1 until quads.size) {
+            val quad = quads[index]
+            val distance = quadEdgeDistance(point, quad)
+            if (distance < nearestDistance) {
+                nearest = quad
+                nearestDistance = distance
+            }
+        }
+        return nearest
+    }
+
+    val startPointDoc = toDoc(selection.startPoint.x, selection.startPoint.y)
+    val endPointDoc = toDoc(selection.endPoint.x, selection.endPoint.y)
+
+    // 手柄跟随各自端点所在的选区行，不依赖 highlight 返回的 quad 数组顺序。
+    val startQuad = nearestQuad(startPointDoc)
+    val endQuad = nearestQuad(endPointDoc)
+
+    fun edgeMidpoint(quad: MuPdfQuad, left: Boolean): Offset {
+        val corners = cornersDoc(quad)
+        return if (left) {
+            midpoint(corners[0], corners[2])   // ul - ll
+        } else {
+            midpoint(corners[1], corners[3])   // ur - lr
+        }
+    }
+
+    fun pickEdgeMidpoint(
+        quad: MuPdfQuad,
+        target: Offset,
+        preferLeftOnTie: Boolean,
+    ): Offset {
+        val leftEdge = edgeMidpoint(quad, left = true)
+        val rightEdge = edgeMidpoint(quad, left = false)
+        val leftDistance = (leftEdge - target).getDistance()
+        val rightDistance = (rightEdge - target).getDistance()
+        return when {
+            leftDistance < rightDistance -> leftEdge
+            rightDistance < leftDistance -> rightEdge
+            preferLeftOnTie -> leftEdge
+            else -> rightEdge
+        }
+    }
+
+    var startHandleDoc = pickEdgeMidpoint(startQuad, startPointDoc, preferLeftOnTie = true)
+    var endHandleDoc = pickEdgeMidpoint(endQuad, endPointDoc, preferLeftOnTie = false)
+
+    // 同一行选区如果两个端点落到同一条边，强制分到两侧，避免两个手柄重叠。
+    if (startQuad == endQuad && (startHandleDoc - endHandleDoc).getDistance() < 0.001f) {
+        val leftEdge = edgeMidpoint(startQuad, left = true)
+        val rightEdge = edgeMidpoint(startQuad, left = false)
+        if ((startPointDoc - leftEdge).getDistance() <= (endPointDoc - leftEdge).getDistance()) {
+            startHandleDoc = leftEdge
+            endHandleDoc = rightEdge
+        } else {
+            startHandleDoc = rightEdge
+            endHandleDoc = leftEdge
+        }
+    }
+
+    return SelectionScreenGeometry(
+        bounds = Rect(left, top, right, bottom),
+        startHandle = toScreen(startHandleDoc),
+        endHandle = toScreen(endHandleDoc),
+    )
+}
+
+@Composable
+private fun SelectionHandlesOverlay(state: DocumentViewState) {
+    val page = state.selectedPage.value ?: return
+    val selection = page.currentSelection ?: return
+    if (selection.text.isBlank() && selection.quads.isEmpty()) {
+        return
+    }
+    val geometry = computeSelectionGeometry(page, state.offset.value, state.vZoom.value) ?: return
+
+    val density = LocalDensity.current
+    val handleWidthPx = with(density) { TextSelectionHandleWidth.toPx() }
+    val handleHeightPx = with(density) { TextSelectionHandleHeight.toPx() }
+    val handleColor = MaterialTheme.colorScheme.primary
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        // 起点手柄的竖线在底部，终点手柄的竖线在顶部，分别对准各自的选区端点。
+        fun Modifier.placeHandle(anchor: Offset, alignToBottom: Boolean): Modifier = offset {
+            IntOffset(
+                x = (anchor.x - handleWidthPx / 2f).roundToInt(),
+                y = (if (alignToBottom) anchor.y - handleHeightPx else anchor.y).roundToInt(),
+            )
+        }
+        TextSelectionHandle(
+            color = handleColor,
+            isStart = true,
+            modifier = Modifier.placeHandle(geometry.startHandle, alignToBottom = true),
+        )
+        TextSelectionHandle(
+            color = handleColor,
+            isStart = false,
+            modifier = Modifier.placeHandle(geometry.endHandle, alignToBottom = false),
+        )
+    }
+}
+
+private fun calculateToolbarOffset(
+    selectionBounds: Rect,
+    toolbarWidth: Int,
+    toolbarHeight: Int,
+    parentWidth: Int,
+    parentHeight: Int,
+    margin: Float,
+    gap: Float,
+): Offset {
+    if (parentWidth <= 0 || parentHeight <= 0) {
+        return Offset.Zero
+    }
+    val maxX = (parentWidth - toolbarWidth - margin).coerceAtLeast(margin)
+    val centeredX = selectionBounds.center.x - toolbarWidth / 2f
+    val x = centeredX.coerceIn(margin, maxX)
+
+    val maxY = (parentHeight - toolbarHeight - margin).coerceAtLeast(margin)
+    val aboveY = selectionBounds.top - toolbarHeight - gap
+    val belowY = selectionBounds.bottom + gap
+    val y = when {
+        aboveY >= margin -> aboveY
+        belowY <= maxY -> belowY
+        else -> aboveY
+    }.coerceIn(margin, maxY)
+    return Offset(x, y)
 }
 
 /**
@@ -848,29 +1201,81 @@ private val OffsetToVector: TwoWayConverter<Offset, AnimationVector2D> = TwoWayC
 )
 
 /**
- * 文本操作工具栏
+ * 文本操作工具栏：浮在选区上方/下方，并随选区坐标变化重新定位。
  */
 @Composable
 internal fun TextActionToolbarWrapper(
-    show: Boolean,
-    selectedPage: Page?,
-    textSelector: TextSelector,
+    state: DocumentViewState,
     onCopy: (text: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    if (show && selectedPage?.currentSelection != null) {
-        Box(
-            modifier = Modifier.fillMaxSize(),
-            contentAlignment = Alignment.Center
-        ) {
-            TextActionToolbar(
-                selectedPage = selectedPage,
-                textSelector = textSelector,
-                onCopy = { text ->
-                    onCopy(text)
-                },
-                onDismiss = onDismiss
+    val show = state.showTextActionToolbar.value
+    val selectedPage = state.selectedPage.value
+    val selection = selectedPage?.currentSelection
+    if (!show || selectedPage == null || selection == null || selection.text.isBlank()) {
+        SideEffect { state.toolbarBounds.value = Rect.Zero }
+        return
+    }
+
+    val geometry = computeSelectionGeometry(
+        selectedPage,
+        state.offset.value,
+        state.vZoom.value,
+    )
+    if (geometry == null) {
+        SideEffect { state.toolbarBounds.value = Rect.Zero }
+        return
+    }
+
+    val density = LocalDensity.current
+    val marginPx = with(density) { 8.dp.toPx() }
+    val gapPx = with(density) { 10.dp.toPx() }
+    val selectionBounds = geometry.bounds
+
+    var toolbarSize by remember { mutableStateOf(IntSize.Zero) }
+    val placement = if (toolbarSize.width > 0 && toolbarSize.height > 0) {
+        calculateToolbarOffset(
+            selectionBounds = selectionBounds,
+            toolbarWidth = toolbarSize.width,
+            toolbarHeight = toolbarSize.height,
+            parentWidth = state.viewSize.value.width,
+            parentHeight = state.viewSize.value.height,
+            margin = marginPx,
+            gap = gapPx,
+        )
+    } else {
+        null
+    }
+
+    SideEffect {
+        state.toolbarBounds.value = if (placement != null) {
+            Rect(
+                left = placement.x,
+                top = placement.y,
+                right = placement.x + toolbarSize.width,
+                bottom = placement.y + toolbarSize.height,
             )
+        } else {
+            Rect.Zero
         }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        TextActionToolbar(
+            selectedPage = selectedPage,
+            onCopy = onCopy,
+            onDismiss = onDismiss,
+            modifier = Modifier
+                .onSizeChanged { toolbarSize = it }
+                .then(
+                    if (placement != null) {
+                        Modifier.offset {
+                            IntOffset(placement.x.roundToInt(), placement.y.roundToInt())
+                        }
+                    } else {
+                        Modifier.alpha(0f)
+                    }
+                ),
+        )
     }
 }
