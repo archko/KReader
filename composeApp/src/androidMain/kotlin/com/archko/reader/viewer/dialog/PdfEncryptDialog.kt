@@ -113,7 +113,7 @@ fun PdfEncryptDialog(
                     IconButton(onClick = onDismiss) {
                         Icon(
                             painter = painterResource(Res.drawable.ic_back),
-                            contentDescription = "返回",
+                            contentDescription = stringResource(Res.string.back),
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -225,7 +225,7 @@ fun PdfEncryptDialog(
                                     } else {
                                         painterResource(Res.drawable.ic_visibility)
                                     },
-                                    contentDescription = if (isPasswordVisible) "隐藏密码" else "显示密码",
+                                    contentDescription = stringResource(if (isPasswordVisible) Res.string.hide_password else Res.string.show_password),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }

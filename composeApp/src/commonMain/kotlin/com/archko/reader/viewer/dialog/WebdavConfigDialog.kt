@@ -79,6 +79,15 @@ import org.jetbrains.compose.resources.stringResource
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kreader.composeapp.generated.resources.back
+import kreader.composeapp.generated.resources.back_to_parent
+import kreader.composeapp.generated.resources.webdav_config_host_eg
+import kreader.composeapp.generated.resources.webdav_partial_backup_success
+import kreader.composeapp.generated.resources.history
+import kreader.composeapp.generated.resources.reading_stats
+import kreader.composeapp.generated.resources.bookmark
+import kreader.composeapp.generated.resources.data
+import kreader.composeapp.generated.resources.webdav_restore_type_success
 
 /**
  * @author: archko 2025/11/17 :15:17
@@ -158,7 +167,7 @@ fun WebdavConfigDialog(
                     IconButton(onClick = onDismiss) {
                         Icon(
                             painter = painterResource(Res.drawable.ic_back),
-                            contentDescription = "返回",
+                            contentDescription = stringResource(Res.string.back),
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -200,7 +209,7 @@ fun WebdavConfigDialog(
                                                 viewModel.loadFileList(currentPath)
                                             } else {
                                                 val message = if (result.successCount > 0) {
-                                                    "部分备份成功 (${result.successCount}/${result.totalCount})"
+                                                    getString(Res.string.webdav_partial_backup_success).format(result.successCount, result.totalCount)
                                                 } else {
                                                     getString(Res.string.webdav_upload_failed)
                                                 }
@@ -303,14 +312,14 @@ fun WebdavConfigDialog(
                                     .collectLatest { result ->
                                         if (result.success) {
                                             val typeText = when (result.type) {
-                                                com.archko.reader.pdf.viewmodel.RestoreType.HISTORY -> "历史记录"
-                                                com.archko.reader.pdf.viewmodel.RestoreType.READING_STATS -> "阅读统计"
-                                                com.archko.reader.pdf.viewmodel.RestoreType.BOOKMARKS -> "书签"
-                                                else -> "数据"
+                                                com.archko.reader.pdf.viewmodel.RestoreType.HISTORY -> getString(Res.string.history)
+                                                com.archko.reader.pdf.viewmodel.RestoreType.READING_STATS -> getString(Res.string.reading_stats)
+                                                com.archko.reader.pdf.viewmodel.RestoreType.BOOKMARKS -> getString(Res.string.bookmark)
+                                                else -> getString(Res.string.data)
                                             }
                                             Logger.d("Restore successful", "$fileName ($typeText)")
                                             toaster.show(
-                                                message = "恢复${typeText}成功",
+                                                message = getString(Res.string.webdav_restore_type_success).format(typeText),
                                                 type = ToastType.Success,
                                             )
                                         } else {
@@ -372,7 +381,7 @@ private fun FileListView(
             ) {
                 Icon(
                     painter = painterResource(Res.drawable.ic_back),
-                    contentDescription = "返回上级",
+                    contentDescription = stringResource(Res.string.back_to_parent),
                     tint = if (onNavigateUp != null) {
                         MaterialTheme.colorScheme.primary
                     } else {
@@ -555,7 +564,7 @@ private fun ConfigFormView(
             value = host,
             onValueChange = onHostChange,
             label = { Text(stringResource(Res.string.webdav_config_host)) },
-            placeholder = { Text("eg: https://example.com") },
+            placeholder = { Text(stringResource(Res.string.webdav_config_host_eg)) },
             modifier = Modifier.fillMaxWidth(),
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),

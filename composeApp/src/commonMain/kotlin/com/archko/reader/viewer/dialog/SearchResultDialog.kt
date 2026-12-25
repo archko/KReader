@@ -25,6 +25,8 @@ import kreader.composeapp.generated.resources.ic_close
 import kreader.composeapp.generated.resources.search_results_title
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import kreader.composeapp.generated.resources.close
+import kreader.composeapp.generated.resources.page_label
 
 /**
  * 搜索结果列表弹窗
@@ -79,7 +81,7 @@ fun SearchResultDialog(
                     IconButton(onClick = onDismiss) {
                         Icon(
                             painter = painterResource(Res.drawable.ic_close),
-                            contentDescription = "关闭",
+                            contentDescription = stringResource(Res.string.close),
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -126,7 +128,7 @@ private fun SearchResultItem(
             .padding(horizontal = 16.dp, vertical = 8.dp)
     ) {
         Text(
-            text = "${result.pageIndex + 1} 页",
+            text = stringResource(Res.string.page_label).format(result.pageIndex + 1),
             fontSize = 13.sp,
             color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.6f),
             modifier = Modifier.padding(bottom = 6.dp)

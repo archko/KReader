@@ -79,6 +79,7 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import java.io.File
 import kotlin.math.roundToInt
+import kreader.composeapp.generated.resources.back
 
 @Composable
 fun PdfExportDialog(
@@ -281,7 +282,7 @@ fun PdfExportDialog(
                     IconButton(onClick = onDismiss) {
                         Icon(
                             painter = painterResource(Res.drawable.ic_back),
-                            contentDescription = "返回",
+                            contentDescription = stringResource(Res.string.back),
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }

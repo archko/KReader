@@ -26,6 +26,15 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlin.math.roundToInt
+import kreader.composeapp.generated.resources.Res
+import kreader.composeapp.generated.resources.reflow_style_title
+import kreader.composeapp.generated.resources.close
+import kreader.composeapp.generated.resources.font
+import kreader.composeapp.generated.resources.default_provider
+import kreader.composeapp.generated.resources.font_size
+import kreader.composeapp.generated.resources.font_weight
+import kreader.composeapp.generated.resources.page_margin
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * 流式文档阅读样式弹窗。
@@ -64,13 +73,13 @@ fun ReflowStyleDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "阅读样式",
+                        text = stringResource(Res.string.reflow_style_title),
                         style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onSurface
                     )
                     Spacer(modifier = Modifier.weight(1f))
                     TextButton(onClick = onDismiss) {
-                        Text(text = "关闭")
+                        Text(text = stringResource(Res.string.close))
                     }
                 }
 
@@ -84,13 +93,13 @@ fun ReflowStyleDialog(
                             .padding(vertical = 12.dp)
                     ) {
                         Text(
-                            text = "字体",
+                            text = stringResource(Res.string.font),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = fontName ?: "默认",
+                            text = fontName ?: stringResource(Res.string.default_provider),
                             style = MaterialTheme.typography.bodyLarge,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -105,7 +114,7 @@ fun ReflowStyleDialog(
                         .padding(vertical = 12.dp)
                 ) {
                     Text(
-                        text = "字体大小",
+                        text = stringResource(Res.string.font_size),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -148,7 +157,7 @@ fun ReflowStyleDialog(
                         .padding(vertical = 12.dp)
                 ) {
                     Text(
-                        text = "字体粗细",
+                        text = stringResource(Res.string.font_weight),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -180,7 +189,7 @@ fun ReflowStyleDialog(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "页边距",
+                            text = stringResource(Res.string.page_margin),
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

@@ -21,4 +21,18 @@
     <string name="please_select_images_first">Please select images first</string>
     <string name="pdf_created_successfully">PDF created successfully</string>
     <string name="pdf_creation_failed">PDF creation failed</string>
+
+    <string name="file_access_lost">File access permission expired or file inaccessible. Please reselect the file to restore progress</string>
+    <string name="file_not_found_or_moved">File does not exist or has been moved</string>
+    <string name="icon_generated">Icon generated: %s</string>
+    <string name="icon_generation_failed">Failed to generate icon: %s</string>
+    <string name="adaptive_icon_xml_regenerated">Adaptive icon XML files regenerated to match Canvas effect</string>
+    <string name="adaptive_icon_generation_failed">Failed to generate adaptive icon: %s</string>
+    <string name="tts_notification_channel_name">TTS Reading Service</string>
+    <string name="tts_notification_channel_description">Document reading service</string>
+    <string name="tts_notification_title">Reading Document</string>
+    <string name="tts_notification_initializing">Initializing...</string>
+    <string name="tts_notification_speaking">Reading...</string>
+    <string name="tts_notification_paused">Paused</string>
+    <string name="tts_notification_stop">Stop</string>
 </resources>

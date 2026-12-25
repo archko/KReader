@@ -21,4 +21,18 @@
     <string name="please_select_images_first">请先选择图片</string>
     <string name="pdf_created_successfully">PDF创建成功</string>
     <string name="pdf_creation_failed">PDF创建失败</string>
+
+    <string name="file_access_lost">文件访问权限已失效或文件不可访问，请重新选择文件以恢复进度</string>
+    <string name="file_not_found_or_moved">文件不存在或已被移动</string>
+    <string name="icon_generated">图标已生成: %s</string>
+    <string name="icon_generation_failed">生成图标失败: %s</string>
+    <string name="adaptive_icon_xml_regenerated">自适应图标XML文件已重新生成，与Canvas效果一致</string>
+    <string name="adaptive_icon_generation_failed">生成自适应图标失败: %s</string>
+    <string name="tts_notification_channel_name">TTS朗读服务</string>
+    <string name="tts_notification_channel_description">文档朗读服务</string>
+    <string name="tts_notification_title">文档朗读</string>
+    <string name="tts_notification_initializing">正在初始化...</string>
+    <string name="tts_notification_speaking">正在朗读...</string>
+    <string name="tts_notification_paused">已暂停</string>
+    <string name="tts_notification_stop">停止</string>
 </resources>

@@ -58,6 +58,7 @@ import kreader.composeapp.generated.resources.unable_to_get_page_text_error
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import kreader.composeapp.generated.resources.ai_token_usage
 
 /**
  * AI页面对话框
@@ -138,7 +139,7 @@ fun AIPageDialog(
                 // Token 使用信息显示
                 if (lastUsage != null) {
                     Text(
-                        text = "本次消耗: 输入${lastUsage!!.first} 输出${lastUsage!!.second} 总计${lastUsage!!.third} tokens",
+                        text = stringResource(Res.string.ai_token_usage).format(lastUsage!!.first, lastUsage!!.second, lastUsage!!.third),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
                         modifier = Modifier.padding(horizontal = 4.dp)

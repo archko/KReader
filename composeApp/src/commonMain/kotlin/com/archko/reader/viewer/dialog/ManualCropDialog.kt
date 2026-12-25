@@ -49,6 +49,12 @@ import kreader.composeapp.generated.resources.cancel
 import kreader.composeapp.generated.resources.confirm
 import kreader.composeapp.generated.resources.crop
 import org.jetbrains.compose.resources.stringResource
+import kreader.composeapp.generated.resources.manual_crop_page_info
+import kreader.composeapp.generated.resources.odd_page
+import kreader.composeapp.generated.resources.even_page
+import kreader.composeapp.generated.resources.apply_odd_page
+import kreader.composeapp.generated.resources.apply_even_page
+import kreader.composeapp.generated.resources.apply_all_pages
 
 @Composable
 fun ManualCropDialog(
@@ -142,8 +148,15 @@ fun ManualCropDialog(
                 val bottom = (page.height - cropRect.bottom * page.height).toInt()
                 val pageNumber = page.index + 1
                 val isOddPage = pageNumber % 2 == 1
+                val pageTypeText = if (isOddPage) {
+                    stringResource(Res.string.odd_page)
+                } else {
+                    stringResource(Res.string.even_page)
+                }
                 Text(
-                    text = "第 $pageNumber 页（${if (isOddPage) "奇数页" else "偶数页"}）  左 $left  上 $top  右 $right  下 $bottom",
+                    text = stringResource(Res.string.manual_crop_page_info).format(
+                        pageNumber, pageTypeText, left, top, right, bottom
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -162,10 +175,10 @@ fun ManualCropDialog(
                         cropRect.bottom * page.height
                     )
                     TextButton(onClick = { onConfirm(bounds, true) }) {
-                        Text(if (isOddPage) "应用奇数页" else "应用偶数页")
+                        Text(if (isOddPage) stringResource(Res.string.apply_odd_page) else stringResource(Res.string.apply_even_page))
                     }
                     TextButton(onClick = { onConfirm(bounds, false) }) {
-                        Text("应用全部页面")
+                        Text(stringResource(Res.string.apply_all_pages))
                     }
                 }
             }

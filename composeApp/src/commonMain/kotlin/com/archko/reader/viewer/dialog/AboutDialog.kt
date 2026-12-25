@@ -31,6 +31,7 @@ import kreader.composeapp.generated.resources.ic_back
 import kreader.composeapp.generated.resources.support_format
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import kreader.composeapp.generated.resources.back
 
 /**
  * @author: archko 2026/2/7 :20:22
@@ -58,7 +59,7 @@ fun AboutDialog(
                     IconButton(onClick = onDismiss) {
                         Icon(
                             painter = painterResource(Res.drawable.ic_back),
-                            contentDescription = "返回",
+                            contentDescription = stringResource(Res.string.back),
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }

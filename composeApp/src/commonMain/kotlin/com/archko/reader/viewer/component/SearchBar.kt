@@ -35,6 +35,7 @@ import kreader.composeapp.generated.resources.search_prev
 import kreader.composeapp.generated.resources.search_results
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import kreader.composeapp.generated.resources.search_results_title
 
 /**
  * 搜索栏组件
@@ -151,7 +152,7 @@ fun SearchBar(
                 ) {
                     Icon(
                         painter = painterResource(Res.drawable.ic_toc),
-                        contentDescription = "搜索结果列表",
+                        contentDescription = stringResource(Res.string.search_results_title),
                         tint = Color.White
                     )
                 }

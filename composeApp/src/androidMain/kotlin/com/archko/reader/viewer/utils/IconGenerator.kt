@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.graphics.createBitmap
 import java.io.File
 import java.io.FileOutputStream
+import com.archko.reader.viewer.R
 
 /**
  * @author: archko 2025/11/4 :15:06
@@ -242,7 +243,7 @@ object IconGenerator {
 
             // 显示成功消息
             Handler(Looper.getMainLooper()).post {
-                Toast.makeText(context, "图标已生成: ${file.absolutePath}", Toast.LENGTH_LONG)
+                Toast.makeText(context, context.getString(R.string.icon_generated, file.absolutePath), Toast.LENGTH_LONG)
                     .show()
             }
             Logger.d("图标已生成", "${file.absolutePath}")
@@ -253,7 +254,7 @@ object IconGenerator {
         } catch (e: Exception) {
             e.printStackTrace()
             Handler(Looper.getMainLooper()).post {
-                Toast.makeText(context, "生成图标失败: ${e.message}", Toast.LENGTH_LONG).show()
+                Toast.makeText(context, context.getString(R.string.icon_generation_failed, e.message ?: ""), Toast.LENGTH_LONG).show()
             }
         }
     }
@@ -399,7 +400,7 @@ object IconGenerator {
             Handler(Looper.getMainLooper()).post {
                 Toast.makeText(
                     context,
-                    "自适应图标XML文件已重新生成，与Canvas效果一致",
+                    context.getString(R.string.adaptive_icon_xml_regenerated),
                     Toast.LENGTH_LONG
                 ).show()
             }
@@ -408,7 +409,7 @@ object IconGenerator {
         } catch (e: Exception) {
             e.printStackTrace()
             Handler(Looper.getMainLooper()).post {
-                Toast.makeText(context, "生成自适应图标失败: ${e.message}", Toast.LENGTH_LONG)
+                Toast.makeText(context, context.getString(R.string.adaptive_icon_generation_failed, e.message ?: ""), Toast.LENGTH_LONG)
                     .show()
             }
         }

@@ -169,7 +169,7 @@ private fun ToolbarContent(
                             ) {
                                 Icon(
                                     painter = painterResource(Res.drawable.ic_tts),
-                                    contentDescription = if (isSpeaking) "暂停朗读" else "开始朗读",
+                                    contentDescription = stringResource(if (isSpeaking) Res.string.pause_speaking else Res.string.start_speaking),
                                     tint = if (isSpeaking) Color.Green else Color.White
                                 )
                             }
@@ -188,7 +188,7 @@ private fun ToolbarContent(
                         }) {
                             Icon(
                                 painter = painterResource(Res.drawable.ic_select),
-                                contentDescription = "文本选择",
+                                contentDescription = stringResource(Res.string.text_selection),
                                 tint = if (gestureMode == GestureMode.SELECTION) Color.Green else Color.White
                             )
                         }
@@ -206,7 +206,7 @@ private fun ToolbarContent(
                         }) {
                             Icon(
                                 painter = painterResource(Res.drawable.ic_draw_pen),
-                                contentDescription = "批注画线",
+                                contentDescription = stringResource(Res.string.draw_annotation),
                                 tint = if (gestureMode == GestureMode.DRAW) Color.Green else Color.White
                             )
                         }
@@ -225,9 +225,9 @@ private fun ToolbarContent(
                                         }
                                     ),
                                     contentDescription = when (cropMode) {
-                                        CropMode.NONE -> "无切边"
-                                        CropMode.MANUAL -> "手动切边"
-                                        else -> "自动切边"
+                                        CropMode.NONE -> stringResource(Res.string.no_crop)
+                                        CropMode.MANUAL -> stringResource(Res.string.manual_crop)
+                                        else -> stringResource(Res.string.auto_crop)
                                     },
                                     tint = Color.White
                                 )
@@ -240,7 +240,7 @@ private fun ToolbarContent(
                                     mode = CropMode.NONE,
                                     currentMode = cropMode,
                                     iconRes = Res.drawable.ic_no_crop,
-                                    label = "无切边",
+                                    label = stringResource(Res.string.no_crop),
                                     onClick = {
                                         showCropMenu = false
                                         onCropModeSelected(CropMode.NONE)
@@ -250,7 +250,7 @@ private fun ToolbarContent(
                                     mode = CropMode.AUTO,
                                     currentMode = cropMode,
                                     iconRes = Res.drawable.ic_crop,
-                                    label = "自动切边",
+                                    label = stringResource(Res.string.auto_crop),
                                     onClick = {
                                         showCropMenu = false
                                         onCropModeSelected(CropMode.AUTO)
@@ -260,7 +260,7 @@ private fun ToolbarContent(
                                     mode = CropMode.MANUAL,
                                     currentMode = cropMode,
                                     iconRes = Res.drawable.ic_manual_crop,
-                                    label = "手动切边",
+                                    label = stringResource(Res.string.manual_crop),
                                     onClick = {
                                         showCropMenu = false
                                         onCropModeSelected(CropMode.MANUAL)
@@ -300,7 +300,7 @@ private fun ToolbarContent(
                             IconButton(onClick = { onAIDialogShow() }) {
                                 Icon(
                                     painter = painterResource(Res.drawable.ic_ai),
-                                    contentDescription = "AI",
+                                    contentDescription = stringResource(Res.string.ai_assistant),
                                     tint = Color.White
                                 )
                             }
@@ -350,7 +350,7 @@ private fun ToolbarContent(
                     IconButton(onClick = { onThumbnailDialogShow() }) {
                         Icon(
                             painter = painterResource(Res.drawable.ic_thumb),
-                            contentDescription = "缩略图",
+                            contentDescription = stringResource(Res.string.thumbnail),
                             tint = Color.White
                         )
                     }
@@ -389,7 +389,7 @@ private fun TtsControlBarContent(
                 ) {
                     Icon(
                         painter = painterResource(Res.drawable.ic_tts),
-                        contentDescription = "TTS",
+                        contentDescription = stringResource(Res.string.tts),
                         tint = Color.Green,
                     )
                 }
@@ -413,7 +413,7 @@ private fun TtsControlBarContent(
                 IconButton(onClick = { onStop() }) {
                     Icon(
                         painter = painterResource(Res.drawable.ic_close),
-                        contentDescription = "close",
+                        contentDescription = stringResource(Res.string.close),
                         tint = Color.White
                     )
                 }
@@ -1418,7 +1418,7 @@ fun CustomView(
                                     ) {
                                         Icon(
                                             painter = painterResource(if (isActivityPortrait) Res.drawable.ic_portrait else Res.drawable.ic_landscape),
-                                            contentDescription = if (isActivityPortrait) "竖屏" else "横屏",
+                                            contentDescription = stringResource(if (isActivityPortrait) Res.string.portrait else Res.string.landscape),
                                             tint = Color.White
                                         )
                                     }
@@ -1456,7 +1456,7 @@ fun CustomView(
                                         ) {
                                             Icon(
                                                 painter = painterResource(Res.drawable.ic_view_carousel_outline),
-                                                contentDescription = "单页模式",
+                                                contentDescription = stringResource(Res.string.single_page_mode),
                                                 tint = Color.White
                                             )
                                         }
@@ -1809,7 +1809,7 @@ private fun ReflowBottomControls(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "字间距",
+                    text = stringResource(Res.string.word_spacing),
                     color = Color.White,
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.width(52.dp)
@@ -1862,7 +1862,7 @@ private fun ReflowBottomControls(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "字号",
+                    text = stringResource(Res.string.font_size),
                     color = Color.White,
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.width(52.dp)
@@ -2015,7 +2015,7 @@ private fun PagerToolbarContent(
                 ) {
                     Icon(
                         painter = painterResource(Res.drawable.ic_chevron_left),
-                        contentDescription = "上一页",
+                        contentDescription = stringResource(Res.string.previous_page),
                         tint = if (currentPage > 0) Color.White else Color.Gray
                     )
                 }
@@ -2030,7 +2030,7 @@ private fun PagerToolbarContent(
                 ) {
                     Icon(
                         painter = painterResource(Res.drawable.ic_chevron_right),
-                        contentDescription = "下一页",
+                        contentDescription = stringResource(Res.string.next_page),
                         tint = if (currentPage < pageCount - 1) Color.White else Color.Gray
                     )
                 }
@@ -2043,7 +2043,7 @@ private fun PagerToolbarContent(
                 IconButton(onClick = { onExitPagerMode() }) {
                     Icon(
                         painter = painterResource(Res.drawable.ic_view_carousel_outline),
-                        contentDescription = "退出单页模式",
+                        contentDescription = stringResource(Res.string.exit_single_page_mode),
                         tint = Color(0xFF2196F3)
                     )
                 }
@@ -2102,7 +2102,7 @@ suspend fun speakFromCurrentPage(
                     Logger.d("TTS", "当前页解析失败: ${e.message}")
                     speechService.addToQueue(
                         ReflowBean(
-                            data = "当前页解析失败",
+                            data = getString(Res.string.speech_page_parse_failed),
                             type = ReflowBean.TYPE_STRING,
                             page = startPage.toString()
                         )
@@ -2135,7 +2135,7 @@ suspend fun speakFromCurrentPage(
             Logger.d("TTS", "朗读初始化失败: ${e.message}")
             speechService.addToQueue(
                 ReflowBean(
-                    data = "文本解码失败，无法朗读",
+                    data = getString(Res.string.speech_text_decode_failed),
                     type = ReflowBean.TYPE_STRING,
                     page = startPage.toString()
                 )

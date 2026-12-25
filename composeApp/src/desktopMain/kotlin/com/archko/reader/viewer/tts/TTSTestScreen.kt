@@ -36,13 +36,34 @@ import com.archko.reader.pdf.tts.Voice
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.absoluteValue
+import kreader.composeapp.generated.resources.Res
+import kreader.composeapp.generated.resources.tts_test_sample_text
+import kreader.composeapp.generated.resources.tts_test_text_label
+import kreader.composeapp.generated.resources.tts_test_speak
+import kreader.composeapp.generated.resources.tts_test_add_queue
+import kreader.composeapp.generated.resources.tts_test_resume
+import kreader.composeapp.generated.resources.tts_test_pause
+import kreader.composeapp.generated.resources.tts_test_stop
+import kreader.composeapp.generated.resources.tts_test_clear_queue
+import kreader.composeapp.generated.resources.tts_test_rate
+import kreader.composeapp.generated.resources.tts_test_voice
+import kreader.composeapp.generated.resources.tts_test_none
+import kreader.composeapp.generated.resources.tts_test_select_voice
+import kreader.composeapp.generated.resources.tts_test_save_voice
+import kreader.composeapp.generated.resources.tts_test_status
+import kreader.composeapp.generated.resources.tts_test_status_speaking
+import kreader.composeapp.generated.resources.tts_test_status_paused
+import kreader.composeapp.generated.resources.tts_test_status_idle
+import kreader.composeapp.generated.resources.tts_test_queue_size
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun TtsTestScreen() {
     val scope = rememberCoroutineScope()
     val speechService: SpeechService = remember { TtsQueueService() }
     var isRunning by remember { mutableStateOf(true) }
-    var textToSpeak by remember { mutableStateOf("你好，这是中文语音测试。Hello, this is a bilingual test.") }
+    val initialText = stringResource(Res.string.tts_test_sample_text)
+    var textToSpeak by remember { mutableStateOf(initialText) }
     var isSpeaking by remember { mutableStateOf(false) }
     var isPaused by remember { mutableStateOf(false) }
     var queueSize by remember { mutableStateOf(0) }
@@ -89,7 +110,7 @@ fun TtsTestScreen() {
         TextField(
             value = textToSpeak,
             onValueChange = { textToSpeak = it },
-            label = { Text("Text to speak") },
+            label = { Text(stringResource(Res.string.tts_test_text_label)) },
             modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp)
         )
 
@@ -111,7 +132,7 @@ fun TtsTestScreen() {
                     )
                 }
             ) {
-                Text("Speak")
+                Text(stringResource(Res.string.tts_test_speak))
             }
 
             Button(
@@ -128,7 +149,7 @@ fun TtsTestScreen() {
                     )
                 }
             ) {
-                Text("Add to Queue")
+                Text(stringResource(Res.string.tts_test_add_queue))
             }
         }
 
@@ -144,7 +165,7 @@ fun TtsTestScreen() {
                 },
                 enabled = isSpeaking || isPaused
             ) {
-                Text(if (isPaused) "Resume" else "Pause")
+                Text(stringResource(if (isPaused) Res.string.tts_test_resume else Res.string.tts_test_pause))
             }
 
             Button(
@@ -153,7 +174,7 @@ fun TtsTestScreen() {
                 },
                 enabled = isSpeaking || isPaused || queueSize > 0
             ) {
-                Text("Stop")
+                Text(stringResource(Res.string.tts_test_stop))
             }
 
             Button(
@@ -161,13 +182,13 @@ fun TtsTestScreen() {
                     speechService.clearQueue()
                 }
             ) {
-                Text("Clear Queue")
+                Text(stringResource(Res.string.tts_test_clear_queue))
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        Text("Rate: ${"%.2f".format(rate)}")
+        Text(stringResource(Res.string.tts_test_rate).format("%.2f".format(rate)))
         Slider(
             value = rate,
             onValueChange = { rate = it },
@@ -186,13 +207,13 @@ fun TtsTestScreen() {
         Spacer(modifier = Modifier.height(16.dp))
 
         if (availableVoices.isNotEmpty()) {
-            Text("Voice: ${selectedVoice?.name ?: "None"}")
+            Text(stringResource(Res.string.tts_test_voice).format(selectedVoice?.name ?: stringResource(Res.string.tts_test_none)))
             Row {
                 Box {
                     Button(
                         onClick = { showVoiceDropdown = true }
                     ) {
-                        Text("Select Voice")
+                        Text(stringResource(Res.string.tts_test_select_voice))
                     }
 
                     DropdownMenu(
@@ -228,7 +249,7 @@ fun TtsTestScreen() {
                         }
                     }
                 ) {
-                    Text("Save Voice Setting")
+                    Text(stringResource(Res.string.tts_test_save_voice))
                 }
 
             }
@@ -239,16 +260,16 @@ fun TtsTestScreen() {
         // 状态显示
         Column {
             Text(
-                "Status: ${
+                stringResource(Res.string.tts_test_status).format(
                     when {
-                        isSpeaking -> "Speaking"
-                        isPaused -> "Paused"
-                        else -> "Idle"
+                        isSpeaking -> stringResource(Res.string.tts_test_status_speaking)
+                        isPaused -> stringResource(Res.string.tts_test_status_paused)
+                        else -> stringResource(Res.string.tts_test_status_idle)
                     }
-                }", color = MaterialTheme.colorScheme.primary
+                ), color = MaterialTheme.colorScheme.primary
             )
 
-            Text("Queue Size: $queueSize")
+            Text(stringResource(Res.string.tts_test_queue_size).format(queueSize))
 
             /*currentText?.let { text ->
                 Text(

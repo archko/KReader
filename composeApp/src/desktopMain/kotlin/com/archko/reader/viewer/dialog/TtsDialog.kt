@@ -24,6 +24,7 @@ import kreader.composeapp.generated.resources.ic_back
 import kreader.composeapp.generated.resources.tts_setting_title
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import kreader.composeapp.generated.resources.back
 
 /**
  * @author: archko 2025/11/6 :11:56
@@ -51,7 +52,7 @@ fun TtsDialog(
                     IconButton(onClick = onDismiss) {
                         Icon(
                             painter = painterResource(Res.drawable.ic_back),
-                            contentDescription = "返回",
+                            contentDescription = stringResource(Res.string.back),
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }

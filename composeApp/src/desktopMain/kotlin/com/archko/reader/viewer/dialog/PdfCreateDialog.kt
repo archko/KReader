@@ -150,7 +150,7 @@ fun PdfCreateDialog(
                         IconButton(onClick = onDismiss) {
                             Icon(
                                 painter = painterResource(Res.drawable.ic_back),
-                                contentDescription = "返回",
+                                contentDescription = stringResource(Res.string.back),
                                 tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
@@ -315,7 +315,7 @@ private fun ImageItem(
         ) {
             Icon(
                 painter = painterResource(Res.drawable.ic_menu),
-                contentDescription = "Drag to reorder",
+                contentDescription = stringResource(Res.string.drag_to_reorder),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
                     .size(20.dp)

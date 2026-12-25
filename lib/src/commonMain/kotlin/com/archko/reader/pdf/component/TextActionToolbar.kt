@@ -15,6 +15,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
+import kreader.lib.generated.resources.Res
+import kreader.lib.generated.resources.select_cancel
+import kreader.lib.generated.resources.select_copy
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * @author: archko 2026/2/3 :08:34
@@ -54,14 +58,14 @@ public fun TextActionToolbar(
                 },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
             ) {
-                Text("复制")
+                Text(stringResource(Res.string.select_copy))
             }
 
             TextButton(
                 onClick = onDismiss,
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
             ) {
-                Text("取消")
+                Text(stringResource(Res.string.select_cancel))
             }
         }
     }

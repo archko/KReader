@@ -35,6 +35,9 @@ import kreader.composeapp.generated.resources.Res
 import kreader.composeapp.generated.resources.ic_redo
 import kreader.composeapp.generated.resources.ic_undo
 import org.jetbrains.compose.resources.painterResource
+import kreader.composeapp.generated.resources.undo
+import kreader.composeapp.generated.resources.redo
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * @author: archko 2026/2/3 :08:10
@@ -116,7 +119,7 @@ fun DrawingToolbar(
             ) {
                 Icon(
                     painter = painterResource(Res.drawable.ic_undo),
-                    contentDescription = "Undo",
+                    contentDescription = stringResource(Res.string.undo),
                     tint = if (annotationManager.canUndo) Color.White else Color.Gray
                 )
             }
@@ -127,7 +130,7 @@ fun DrawingToolbar(
             ) {
                 Icon(
                     painter = painterResource(Res.drawable.ic_redo),
-                    contentDescription = "Redo",
+                    contentDescription = stringResource(Res.string.redo),
                     tint = if (annotationManager.canRedo) Color.White else Color.Gray
                 )
             }

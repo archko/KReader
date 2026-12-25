@@ -373,7 +373,7 @@ fun FileScreen(
 
         fun requestReauth(recent: Recent) {
             pendingReauthRecent = recent
-            Toast.makeText(context, "文件访问权限已失效或文件不可访问，请重新选择文件以恢复进度", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, context.getString(R.string.file_access_lost), Toast.LENGTH_LONG).show()
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
                 addCategory(Intent.CATEGORY_OPENABLE)
                 type = "*/*"
@@ -450,7 +450,7 @@ fun FileScreen(
                             )
                         }
                         permissionLost -> requestReauth(recent)
-                        else -> Toast.makeText(context, "文件不存在或已被移动", Toast.LENGTH_SHORT)
+                        else -> Toast.makeText(context, context.getString(R.string.file_not_found_or_moved), Toast.LENGTH_SHORT)
                             .show()
                     }
                 } else {

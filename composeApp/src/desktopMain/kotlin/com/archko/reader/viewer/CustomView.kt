@@ -223,7 +223,7 @@ private fun ToolbarContent(
                 }) {
                     Icon(
                         painter = painterResource(Res.drawable.ic_select),
-                        contentDescription = "文本选择",
+                        contentDescription = stringResource(Res.string.text_selection),
                         tint = if (gestureMode == GestureMode.SELECTION) Color.Green else Color.White
                     )
                 }
@@ -238,7 +238,7 @@ private fun ToolbarContent(
                 }) {
                     Icon(
                         painter = painterResource(Res.drawable.ic_draw_pen),
-                        contentDescription = "批注画线",
+                        contentDescription = stringResource(Res.string.draw_annotation),
                         tint = if (gestureMode == GestureMode.DRAW) Color.Green else Color.White
                     )
                 }
@@ -300,9 +300,9 @@ private fun ToolbarContent(
                                 }
                             ),
                             contentDescription = when (cropMode) {
-                                CropMode.NONE -> "无切边"
-                                CropMode.MANUAL -> "手动切边"
-                                else -> "自动切边"
+                                CropMode.NONE -> stringResource(Res.string.no_crop)
+                                CropMode.MANUAL -> stringResource(Res.string.manual_crop)
+                                else -> stringResource(Res.string.auto_crop)
                             },
                             tint = Color.White
                         )
@@ -315,7 +315,7 @@ private fun ToolbarContent(
                             mode = CropMode.NONE,
                             currentMode = cropMode,
                             iconRes = Res.drawable.ic_no_crop,
-                            label = "无切边",
+                            label = stringResource(Res.string.no_crop),
                             onClick = {
                                 showCropMenu = false
                                 onCropModeSelected(CropMode.NONE)
@@ -325,7 +325,7 @@ private fun ToolbarContent(
                             mode = CropMode.AUTO,
                             currentMode = cropMode,
                             iconRes = Res.drawable.ic_crop,
-                            label = "自动切边",
+                            label = stringResource(Res.string.auto_crop),
                             onClick = {
                                 showCropMenu = false
                                 onCropModeSelected(CropMode.AUTO)
@@ -335,7 +335,7 @@ private fun ToolbarContent(
                             mode = CropMode.MANUAL,
                             currentMode = cropMode,
                             iconRes = Res.drawable.ic_manual_crop,
-                            label = "手动切边",
+                            label = stringResource(Res.string.manual_crop),
                             onClick = {
                                 showCropMenu = false
                                 onCropModeSelected(CropMode.MANUAL)
@@ -379,7 +379,7 @@ private fun ToolbarContent(
                     ToolbarIconButton(onRequestDocumentFocus, onClick = { onAIDialogShow() }) {
                         Icon(
                             painter = painterResource(Res.drawable.ic_ai),
-                            contentDescription = "AI助手",
+                            contentDescription = stringResource(Res.string.ai_assistant),
                             tint = Color.White
                         )
                     }
@@ -409,7 +409,7 @@ private fun ToolbarContent(
             ToolbarIconButton(onRequestDocumentFocus, onClick = { onThumbnailDialogShow() }) {
                 Icon(
                     painter = painterResource(Res.drawable.ic_thumb),
-                    contentDescription = "缩略图",
+                    contentDescription = stringResource(Res.string.thumbnail),
                     tint = Color.White
                 )
             }
@@ -1460,7 +1460,7 @@ suspend fun speakFromCurrentPage(
                     Logger.d("TTS", "当前页解析失败: ${e.message}")
                     speechService.addToQueue(
                         ReflowBean(
-                            data = "当前页解析失败",
+                            data = getString(Res.string.speech_page_parse_failed),
                             type = ReflowBean.TYPE_STRING,
                             page = startPage.toString()
                         )
@@ -1493,7 +1493,7 @@ suspend fun speakFromCurrentPage(
             Logger.d("TTS", "朗读初始化失败: ${e.message}")
             speechService.addToQueue(
                 ReflowBean(
-                    data = "文本解码失败，无法朗读",
+                    data = getString(Res.string.speech_text_decode_failed),
                     type = ReflowBean.TYPE_STRING,
                     page = startPage.toString()
                 )

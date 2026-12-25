@@ -98,6 +98,7 @@ fun FileScreen(
     Theme {
         val toaster = rememberToasterState()
         val scope = rememberCoroutineScope()
+        val fileNotFoundMessage = stringResource(Res.string.file_not_found)
         val recentList by viewModel.recentList.collectAsState()
         val hasMoreData by viewModel.hasMoreData.collectAsState()
         val isLoading by viewModel.isLoading.collectAsState()
@@ -387,7 +388,7 @@ fun FileScreen(
                                             }
                                         } else {
                                             toaster.show(
-                                                message = "File Not Found!",
+                                                message = fileNotFoundMessage,
                                                 type = ToastType.Error,
                                             )
                                         }

@@ -39,6 +39,7 @@ import kreader.composeapp.generated.resources.cancel
 import kreader.composeapp.generated.resources.edit_bookmark
 import kreader.composeapp.generated.resources.save
 import org.jetbrains.compose.resources.stringResource
+import kreader.composeapp.generated.resources.page_label
 
 /**
  * 添加/编辑书签对话框
@@ -91,7 +92,7 @@ fun AddBookmarkDialog(
                 Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "第 ${pageIndex + 1} 页",
+                    text = stringResource(Res.string.page_label).format(pageIndex + 1),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

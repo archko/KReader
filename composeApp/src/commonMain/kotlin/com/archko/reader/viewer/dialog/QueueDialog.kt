@@ -36,6 +36,7 @@ import kreader.composeapp.generated.resources.tts_page_item
 import kreader.composeapp.generated.resources.tts_queue_title
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import kreader.composeapp.generated.resources.back
 
 /**
  * @author: archko 2025/11/4 :09:09
@@ -69,7 +70,7 @@ fun QueueDialog(
                     IconButton(onClick = onDismiss) {
                         Icon(
                             painter = painterResource(Res.drawable.ic_back),
-                            contentDescription = "返回",
+                            contentDescription = stringResource(Res.string.back),
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }

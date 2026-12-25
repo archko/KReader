@@ -19,6 +19,13 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import kreader.lib.generated.resources.Res
+import kreader.lib.generated.resources.ai_api_call_failed
+import kreader.lib.generated.resources.ai_empty_response
+import kreader.lib.generated.resources.ai_system_prompt
+import kreader.lib.generated.resources.ai_unsupported_provider
+import kreader.lib.generated.resources.ai_user_prompt_format
+import org.jetbrains.compose.resources.getString
 
 public class AIService {
 
@@ -69,7 +76,7 @@ public class AIService {
                 "gemini" -> chatWithGemini(provider, question, pageContent, config)
                 "free" -> chatWithOpenRouter(provider, question, pageContent, config)
                 else -> Result.failure(
-                    Exception((config?.unsupportedProvider ?: "不支持的 AI 提供商: %s").format(provider.id))
+                    Exception((config?.unsupportedProvider ?: getString(Res.string.ai_unsupported_provider)).format(provider.id))
                 )
             }
         } catch (e: Exception) {
@@ -124,7 +131,7 @@ public class AIService {
         config: AIPromptConfig?
     ): Result<AIResponse> {
         val userPrompt = config?.userPromptFormat?.format(pageContent, question)
-            ?: "页面内容：\n$pageContent\n\n问题：$question"
+            ?: getString(Res.string.ai_user_prompt_format).format(pageContent, question)
 
         return try {
             val url = "${provider.baseUrl}/v1beta/models/${provider.model}:generateContent?key=${provider.apiKey}"
@@ -157,7 +164,7 @@ public class AIService {
             val parts = content?.get("parts")?.jsonArray
             val firstPart = parts?.get(0)?.jsonObject
             val answer = firstPart?.get("text")?.jsonPrimitive?.content
-                ?: return Result.failure(Exception(config?.emptyResponse ?: "AI 返回空响应"))
+                ?: return Result.failure(Exception(config?.emptyResponse ?: getString(Res.string.ai_empty_response)))
 
             Result.success(
                 AIResponse(
@@ -169,7 +176,7 @@ public class AIService {
             )
         } catch (e: Exception) {
             Result.failure(
-                Exception((config?.apiCallFailed ?: "API 调用失败: %s").format(e.message), e)
+                Exception((config?.apiCallFailed ?: getString(Res.string.ai_api_call_failed)).format(e.message), e)
             )
         }
     }
@@ -181,9 +188,9 @@ public class AIService {
         config: AIPromptConfig?
     ): Result<AIResponse> {
         val systemPrompt = config?.systemPrompt
-            ?: "你是一个专业的文档阅读助手。用户会提供文档页面的内容，并基于这些内容提问。请根据页面内容准确回答问题。"
+            ?: getString(Res.string.ai_system_prompt)
         val userPrompt = config?.userPromptFormat?.format(pageContent, question)
-            ?: "页面内容：\n$pageContent\n\n问题：$question"
+            ?: getString(Res.string.ai_user_prompt_format).format(pageContent, question)
 
         val url = "${provider.baseUrl}/v1/chat/completions"
 
@@ -213,7 +220,7 @@ public class AIService {
             }.body()
 
             val answer = response.choices.firstOrNull()?.message?.content
-                ?: return Result.failure(Exception(config?.emptyResponse ?: "AI 返回空响应"))
+                ?: return Result.failure(Exception(config?.emptyResponse ?: getString(Res.string.ai_empty_response)))
 
             Result.success(
                 AIResponse(
@@ -225,7 +232,7 @@ public class AIService {
             )
         } catch (e: Exception) {
             Result.failure(
-                Exception((config?.apiCallFailed ?: "API 调用失败: %s").format(e.message), e)
+                Exception((config?.apiCallFailed ?: getString(Res.string.ai_api_call_failed)).format(e.message), e)
             )
         }
     }
@@ -238,9 +245,9 @@ public class AIService {
         config: AIPromptConfig?
     ): Result<AIResponse> {
         val systemPrompt = config?.systemPrompt
-            ?: "你是一个专业的文档阅读助手。用户会提供文档页面的内容，并基于这些内容提问。请根据页面内容准确回答问题。"
+            ?: getString(Res.string.ai_system_prompt)
         val userPrompt = config?.userPromptFormat?.format(pageContent, question)
-            ?: "页面内容：\n$pageContent\n\n问题：$question"
+            ?: getString(Res.string.ai_user_prompt_format).format(pageContent, question)
 
         val requestBody = OpenAIRequest(
             model = provider.model,
@@ -266,7 +273,7 @@ public class AIService {
             }.body()
 
             val answer = response.choices.firstOrNull()?.message?.content
-                ?: return Result.failure(Exception(config?.emptyResponse ?: "AI 返回空响应"))
+                ?: return Result.failure(Exception(config?.emptyResponse ?: getString(Res.string.ai_empty_response)))
 
             Result.success(
                 AIResponse(
@@ -278,7 +285,7 @@ public class AIService {
             )
         } catch (e: Exception) {
             Result.failure(
-                Exception((config?.apiCallFailed ?: "API 调用失败: %s").format(e.message), e)
+                Exception((config?.apiCallFailed ?: getString(Res.string.ai_api_call_failed)).format(e.message), e)
             )
         }
     }

@@ -59,6 +59,8 @@ import org.jetbrains.compose.resources.stringResource
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import kreader.composeapp.generated.resources.back
+import kreader.composeapp.generated.resources.page_label
 
 /**
  * @author: archko 2026/2/6 :6:17
@@ -111,7 +113,7 @@ fun ThumbnailDialog(
                     IconButton(onClick = onDismiss) {
                         Icon(
                             painter = painterResource(Res.drawable.ic_back),
-                            contentDescription = "返回",
+                            contentDescription = stringResource(Res.string.back),
                             tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
@@ -187,7 +189,7 @@ private fun ThumbnailItem(
         if (imageState.value != null) {
             Image(
                 painter = imageState.value!!,
-                contentDescription = "页面 ${index + 1}",
+                contentDescription = stringResource(Res.string.page_label).format(index + 1),
                 contentScale = ContentScale.Crop,
                 modifier = Modifier.fillMaxSize()
             )

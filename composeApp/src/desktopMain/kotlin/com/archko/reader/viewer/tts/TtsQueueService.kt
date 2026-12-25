@@ -25,6 +25,10 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.concurrent.atomic.AtomicReference
+import kreader.composeapp.generated.resources.Res
+import kreader.composeapp.generated.resources.tts_skip_unreadable
+import kreader.composeapp.generated.resources.tts_default_voice_description
+import org.jetbrains.compose.resources.getString
 
 // 如果语音又不可以了,sudo killall com.apple.speech.speechsynthesisd或
 //重启服务 sudo launchctl kickstart -k system/com.apple.audio.coreaudiod
@@ -129,7 +133,7 @@ class TtsQueueService : SpeechService {
                         .replace(Regex("[^\\p{L}\\p{N}\\s，。！？:/.\\-]"), ""),
                     text.replace(Regex("[^\\u4e00-\\u9fff\\w\\s:/.\\-]"), ""),
                     TtsUtils.extractMeaningfulText(text),
-                    "跳过无法朗读的内容"
+                    getString(Res.string.tts_skip_unreadable)
                 )
 
                 for ((index, text) in textVariants.withIndex()) {
@@ -403,7 +407,7 @@ class TtsQueueService : SpeechService {
         return currentReflowBean.get()
     }
 
-    override fun getDefaultVoice(): Voice {
+    override suspend fun getDefaultVoice(): Voice {
         val availableVoices = getAvailableVoices()
         val isMacOS = System.getProperty("os.name").lowercase().contains("mac")
         var voice: Voice? = null
@@ -419,7 +423,7 @@ class TtsQueueService : SpeechService {
             voice = availableVoices.first()
         }
         if (null == voice) {
-            voice = Voice(selectedVoice, "zh_CN", "中文", rate, volume)
+            voice = Voice(selectedVoice, "zh_CN", getString(Res.string.tts_default_voice_description), rate, volume)
         }
         return voice
     }

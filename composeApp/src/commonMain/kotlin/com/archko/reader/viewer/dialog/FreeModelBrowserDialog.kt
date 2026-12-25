@@ -44,6 +44,7 @@ import kreader.composeapp.generated.resources.ai_free_total_models
 import kreader.composeapp.generated.resources.cancel
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
+import kreader.composeapp.generated.resources.ai_free_enter_api_key
 
 @Composable
 fun FreeModelBrowserDialog(
@@ -101,7 +102,7 @@ fun FreeModelBrowserDialog(
 
                 if (apiKey.isBlank() && !hasFetched) {
                     Text(
-                        text = "请输入 API Key 以浏览模型",
+                        text = stringResource(Res.string.ai_free_enter_api_key),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

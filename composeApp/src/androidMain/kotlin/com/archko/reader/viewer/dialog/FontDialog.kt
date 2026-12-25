@@ -46,6 +46,8 @@ import kreader.composeapp.generated.resources.ic_back
 import kreader.composeapp.generated.resources.ic_font
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import kreader.composeapp.generated.resources.system_default_font
+import kreader.composeapp.generated.resources.font_preview_text
 
 /**
  * 字体选择对话框
@@ -194,7 +196,7 @@ fun FontDialog(
 
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = fontItem.displayName,
+                                            text = fontItem.fontFile?.name ?: stringResource(Res.string.system_default_font),
                                             style = MaterialTheme.typography.bodyLarge,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             maxLines = 1
@@ -203,7 +205,7 @@ fun FontDialog(
                                         Spacer(modifier = Modifier.height(4.dp))
 
                                         Text(
-                                            text = "天地玄黄，宇宙洪荒。日月盈昃，辰宿列张。",
+                                            text = stringResource(Res.string.font_preview_text),
                                             style = MaterialTheme.typography.bodyLarge,
                                             fontFamily = customFontFamily,
                                             maxLines = 1,

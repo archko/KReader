@@ -6,6 +6,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.File
+import kreader.composeapp.generated.resources.Res
+import kreader.composeapp.generated.resources.tts_unrecognized_text
+import org.jetbrains.compose.resources.getString
 
 class TtsUtils {
 
@@ -90,7 +93,7 @@ class TtsUtils {
         /**
          * 清理文本中的特殊字符，使其适合 TTS 朗读
          */
-        fun cleanTextForTts(text: String): String {
+        suspend fun cleanTextForTts(text: String): String {
             return text
                 // 首先处理长串的重复字符（如长破折号）
                 .replace(Regex("-{3,}"), "")  // 移除3个或更多连续的破折号
@@ -126,7 +129,7 @@ class TtsUtils {
                 // 如果文本为空或太短，提供默认文本
                 .let { cleaned ->
                     if (cleaned.isBlank() || cleaned.length < 2) {
-                        "无法识别的文本内容"
+                        getString(Res.string.tts_unrecognized_text)
                     } else {
                         cleaned
                     }

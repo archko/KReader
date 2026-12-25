@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.util.Locale
+import com.archko.reader.viewer.R
 
 private const val max_text = 280
 
@@ -91,10 +92,10 @@ class AndroidTtsForegroundService : Service(), TextToSpeech.OnInitListener {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "TTS朗读服务",
+                getString(R.string.tts_notification_channel_name),
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "文档朗读服务"
+                description = getString(R.string.tts_notification_channel_description)
                 setSound(null, null)
             }
 
@@ -113,16 +114,16 @@ class AndroidTtsForegroundService : Service(), TextToSpeech.OnInitListener {
         )
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("文档朗读")
+            .setContentTitle(getString(R.string.tts_notification_title))
             .setContentText(
                 when {
-                    !isInitialized -> "正在初始化..."
-                    isSpeaking() -> "正在朗读..."
-                    else -> "已暂停"
+                    !isInitialized -> getString(R.string.tts_notification_initializing)
+                    isSpeaking() -> getString(R.string.tts_notification_speaking)
+                    else -> getString(R.string.tts_notification_paused)
                 }
             )
             .setSmallIcon(android.R.drawable.ic_media_play)
-            .addAction(android.R.drawable.ic_delete, "停止", stopPendingIntent)
+            .addAction(android.R.drawable.ic_delete, getString(R.string.tts_notification_stop), stopPendingIntent)
             .setOngoing(true)
             .build()
     }

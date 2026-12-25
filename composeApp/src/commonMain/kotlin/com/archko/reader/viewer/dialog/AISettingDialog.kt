@@ -54,6 +54,8 @@ import kreader.composeapp.generated.resources.ic_edit
 import kreader.composeapp.generated.resources.save
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import kreader.composeapp.generated.resources.ai_api_key_display
+import kreader.composeapp.generated.resources.edit
 
 @Composable
 fun AISettingDialog(
@@ -69,6 +71,7 @@ fun AISettingDialog(
 
     var showFreeModelDialog by remember { mutableStateOf(false) }
 
+    val freeAiTitle = stringResource(Res.string.ai_free_title)
     val freeProvider = providers.find { it.id == "free" }
     val freeBaseUrl = "https://openrouter.ai/api"
     val freeDefaultModel = "openrouter/free"
@@ -92,7 +95,7 @@ fun AISettingDialog(
             onModelSelected = { apiKey, modelId ->
                 val updated = AIProvider(
                     id = "free",
-                    name = "免费AI",
+                    name = freeAiTitle,
                     apiKey = apiKey,
                     baseUrl = freeBaseUrl,
                     model = modelId,
@@ -289,7 +292,7 @@ private fun AIProviderItem(
                 )
                 if (provider.apiKey.isNotEmpty()) {
                     Text(
-                        text = "API Key: ${provider.apiKey.take(8)}...",
+                        text = stringResource(Res.string.ai_api_key_display).format("${provider.apiKey.take(8)}..."),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -299,7 +302,7 @@ private fun AIProviderItem(
             IconButton(onClick = onEdit) {
                 Icon(
                     painter = painterResource(Res.drawable.ic_edit),
-                    contentDescription = "Edit"
+                    contentDescription = stringResource(Res.string.edit)
                 )
             }
         }

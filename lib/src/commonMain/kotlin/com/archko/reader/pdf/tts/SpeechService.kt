@@ -47,7 +47,7 @@ public interface SpeechService {
     public fun getQueueSize(): Int
     public fun getQueue(): List<TtsTask>
     public fun getCurrentReflowBean(): ReflowBean?
-    public fun getDefaultVoice(): Voice
+    public suspend fun getDefaultVoice(): Voice
     public suspend fun saveVoiceSetting(voice: Voice)
     public suspend fun getVoiceSetting(): Voice
     public fun setProgressListener(listener: TtsProgressListener?)

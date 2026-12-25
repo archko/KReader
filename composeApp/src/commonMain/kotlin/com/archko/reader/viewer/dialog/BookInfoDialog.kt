@@ -37,7 +37,6 @@ import com.archko.reader.pdf.util.getAbsolutePath
 import com.archko.reader.pdf.util.inferName
 import com.archko.reader.pdf.viewmodel.BookmarkViewModel
 import com.archko.reader.pdf.viewmodel.ReadingStatsViewModel
-import com.archko.reader.viewer.utils.Utils
 import kreader.composeapp.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import java.text.SimpleDateFormat
@@ -175,7 +174,7 @@ fun BookInfoDialog(
                         displayStats?.let { readingStats ->
                             Text(
                                 text = stringResource(Res.string.total_reading_time)
-                                    .format(Utils.formatDuration(readingStats.totalReadingTime)),
+                                    .format(formatDuration(readingStats.totalReadingTime)),
                                 fontSize = 13.sp,
                                 modifier = Modifier.padding(bottom = 4.dp)
                             )
@@ -191,7 +190,7 @@ fun BookInfoDialog(
                                 )
                                 Text(
                                     text = stringResource(Res.string.average_session_time)
-                                        .format(Utils.formatDuration(readingStats.averageSessionTime)),
+                                        .format(formatDuration(readingStats.averageSessionTime)),
                                     fontSize = 13.sp,
                                 )
                             }
@@ -285,4 +284,27 @@ fun BookInfoDialog(
             }
         }
     )
+}
+
+@Composable
+private fun formatDuration(seconds: Long): String {
+    if (seconds < 60) {
+        return stringResource(Res.string.duration_seconds).format(seconds)
+    }
+    val minutes = seconds / 60
+    if (minutes < 60) {
+        val remainingSeconds = seconds % 60
+        return if (remainingSeconds > 0) {
+            stringResource(Res.string.duration_minutes_seconds).format(minutes, remainingSeconds)
+        } else {
+            stringResource(Res.string.duration_minutes).format(minutes)
+        }
+    }
+    val hours = minutes / 60
+    val remainingMinutes = minutes % 60
+    return if (remainingMinutes > 0) {
+        stringResource(Res.string.duration_hours_minutes).format(hours, remainingMinutes)
+    } else {
+        stringResource(Res.string.duration_hours).format(hours)
+    }
 }
