@@ -65,11 +65,11 @@ kotlin {
         androidMain.dependencies {
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.lifecycle.viewmodel.compose.android)
+            implementation(libs.androidx.navigation.compose)
         }
         commonMain.dependencies {
             implementation(project(":lib"))
 
-            implementation(libs.androidx.navigation.compose)
             implementation(compose.runtime)
             implementation(compose.foundation)
             implementation(compose.material3)
@@ -95,6 +95,29 @@ kotlin {
             implementation(libs.filePicker)
             implementation(libs.sonner)
         }
+    }
+}
+
+configurations.configureEach {
+    exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib-jdk7")
+    exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib-jdk8")
+    if (name.startsWith("desktop")) {
+        resolutionStrategy.dependencySubstitution {
+            listOf(
+                "lifecycle-common",
+                "lifecycle-runtime",
+                "lifecycle-runtime-compose",
+                "lifecycle-viewmodel",
+                "lifecycle-viewmodel-compose",
+                "lifecycle-viewmodel-savedstate"
+            ).forEach { module ->
+                substitute(module("org.jetbrains.androidx.lifecycle:$module"))
+                    .using(module("androidx.lifecycle:$module:${libs.versions.android.lifecycle.get()}"))
+            }
+        }
+        exclude(group = "org.jetbrains.androidx.lifecycle", module = "lifecycle-runtime-compose-desktop")
+        exclude(group = "org.jetbrains.androidx.lifecycle", module = "lifecycle-viewmodel-compose-desktop")
+        exclude(group = "org.jetbrains.androidx.savedstate", module = "savedstate-compose-desktop")
     }
 }
 
