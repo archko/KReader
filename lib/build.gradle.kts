@@ -40,6 +40,10 @@ kotlin {
     jvmToolchain(21)
     explicitApi()
 
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
     jvm()
     androidTarget {
         compilerOptions {

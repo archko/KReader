@@ -540,7 +540,7 @@ public class PdfDecoder(
     override fun close() {
         val docPath = documentInfo.path ?: documentInfo.uri ?: ""
         if (cachePage && !aPageList.isNullOrEmpty() &&
-            aPageList!!.size == pageCount
+            aPageList.size == pageCount
         ) {
             Logger.d("PdfDecoder.close", "${aPageList.size}")
             try {
@@ -1208,7 +1208,7 @@ public class PdfDecoder(
 
         try {
             for (pageIndex in 0 until pageCount) {
-                val page = getPage(pageIndex) ?: continue
+                val page = getPage(pageIndex)
 
                 // 使用MuPDF的search功能 - 返回 Quad[][]（二维数组）
                 val searchQuery = if (caseSensitive) query else query.lowercase()

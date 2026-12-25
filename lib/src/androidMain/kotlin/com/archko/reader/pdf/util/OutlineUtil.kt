@@ -49,21 +49,25 @@ internal fun processOutline(outlines: List<OutlineLink>?): MutableList<Item> {
             if (outline.targetPage >= 0) {
                 val item = Item(outline.title, outline.targetPage, outline.level)
                 items.add(item)
-            } else if (null != outline.targetUrl && "" != outline.targetUrl) {
-                val matcher = pattern.matcher(outline.targetUrl)
-                if (matcher.find()) {
-                    val page = Integer.parseInt(
-                        matcher.group(0).replace("#page=", "")
+            } else {
+                val targetUrl = outline.targetUrl
+                if (!targetUrl.isNullOrEmpty()) {
+                    val matcher = pattern.matcher(targetUrl)
+                    if (matcher.find()) {
+                        val page = matcher.group(0).orEmpty()
+                            .replace("#page=", "")
                             .replace("&", "")
-                    )
-                    val item = Item(outline.title, page, outline.level)
-                    items.add(item)
-                } else {
-                    try {
-                        val page = Integer.parseInt(outline.targetUrl)
-                        val item = Item(outline.title, page, outline.level)
-                        items.add(item)
-                    } catch (_: NumberFormatException) {
+                            .toIntOrNull()
+                        if (page != null) {
+                            val item = Item(outline.title, page, outline.level)
+                            items.add(item)
+                        }
+                    } else {
+                        val page = targetUrl.toIntOrNull()
+                        if (page != null) {
+                            val item = Item(outline.title, page, outline.level)
+                            items.add(item)
+                        }
                     }
                 }
             }

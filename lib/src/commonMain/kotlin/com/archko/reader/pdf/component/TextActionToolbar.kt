@@ -9,11 +9,12 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
-import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 
 /**
  * @author: archko 2026/2/3 :08:34
@@ -29,7 +30,8 @@ public fun TextActionToolbar(
     modifier: Modifier = Modifier,
 ): Unit {
     val selectedText = selectedPage?.currentSelection?.text ?: ""
-    val clipboardManager = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val coroutineScope = rememberCoroutineScope()
 
     Surface(
         modifier = modifier,
@@ -45,7 +47,9 @@ public fun TextActionToolbar(
         ) {
             TextButton(
                 onClick = {
-                    clipboardManager.setText(AnnotatedString(selectedText))
+                    coroutineScope.launch {
+                        clipboard.setClipEntry(createTextClipEntry(selectedText))
+                    }
                     onCopy(selectedText)
                 },
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),

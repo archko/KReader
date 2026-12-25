@@ -212,7 +212,7 @@ public class TiffDecoder(
                 ceil(pageHeight * scale).toInt()
             )
         } catch (e: Exception) {
-            Logger.e("TiffDecoder", "renderPageRegion error: ${documentInfo ?: ""}, $e", e)
+            Logger.e("TiffDecoder", "renderPageRegion error: $documentInfo, $e", e)
             ImageBitmap(outWidth, outHeight, ImageBitmapConfig.Rgb565)
         }
     }

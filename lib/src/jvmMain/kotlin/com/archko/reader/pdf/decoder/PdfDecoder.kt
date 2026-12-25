@@ -519,7 +519,7 @@ public class PdfDecoder(public val documentInfo: DocumentInfo) : ImageDecoder, R
     }
 
     override fun close() {
-        if (cachePage && !aPageList.isNullOrEmpty() && aPageList!!.size == pageCount) {
+        if (cachePage && !aPageList.isNullOrEmpty() && aPageList.size == pageCount) {
             Logger.d("PdfDecoder.close", "${aPageList.size}")
             try {
                 APageSizeLoader.savePageSizeToFile(
@@ -1085,7 +1085,7 @@ public class PdfDecoder(public val documentInfo: DocumentInfo) : ImageDecoder, R
 
         try {
             for (pageIndex in 0 until pageCount) {
-                val page = getPage(pageIndex) ?: continue
+                val page = getPage(pageIndex)
 
                 // 使用MuPDF的search功能 - 返回 Quad[][]
                 val searchQuery = if (caseSensitive) query else query.lowercase()
@@ -1095,7 +1095,7 @@ public class PdfDecoder(public val documentInfo: DocumentInfo) : ImageDecoder, R
                     // 获取页面文本用于上下文
                     val result = page.textAsText("preserve-whitespace,inhibit-spaces")
                     val pageText = if (null != result) {
-                        ParseTextMain.parseAsText(result) ?: ""
+                        ParseTextMain.parseAsText(result)
                     } else {
                         ""
                     }

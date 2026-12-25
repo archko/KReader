@@ -15,7 +15,10 @@ public class DecodeService(
     private val isShutdown = AtomicBoolean(false)
     private val lock = Any()
 
+    @OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
     private val singleThreadDispatcher = newSingleThreadContext("Decode-Worker-Thread")
+
+    @OptIn(ExperimentalCoroutinesApi::class)
     private val scope = CoroutineScope(SupervisorJob() + singleThreadDispatcher)
 
     init {
@@ -32,7 +35,7 @@ public class DecodeService(
                         else -> null
                     }
                     if (next == null) {
-                        (lock as Object).wait(1000)
+                        lock.waitFor(1000)
                         null
                     } else next
                 }
@@ -51,7 +54,7 @@ public class DecodeService(
                 TaskType.NODE -> nodeQueue.add(task)
                 TaskType.CROP -> cropQueue.add(task)
             }
-            (lock as Object).notifyAll()
+            lock.notifyWaiters()
         }
     }
 
@@ -76,7 +79,7 @@ public class DecodeService(
             cropQueue.clear()
             pendingJobs.clear()
 
-            (lock as Object).notifyAll()
+            lock.notifyWaiters()
 
             tasks
         }
@@ -95,7 +98,7 @@ public class DecodeService(
                     cropQueue.add(task)
                 }
             }
-            (lock as Object).notifyAll()
+            lock.notifyWaiters()
         }
     }
 
@@ -115,7 +118,7 @@ public class DecodeService(
                     pendingJobs.remove(task.key)
                 }
             }
-            task.callback?.onFinish(task.pageIndex)
+            task.callback.onFinish(task.pageIndex)
             return
         }
 
@@ -152,6 +155,7 @@ public class DecodeService(
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     public fun shutdown() {
         isShutdown.set(true)
         scope.cancel()
@@ -161,7 +165,17 @@ public class DecodeService(
             nodeQueue.clear()
             cropQueue.clear()
             pendingJobs.clear()
-            (lock as Object).notifyAll()
+            lock.notifyWaiters()
         }
     }
+}
+
+@Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
+private fun Any.waitFor(millis: Long) {
+    (this as Object).wait(millis)
+}
+
+@Suppress("PLATFORM_CLASS_MAPPED_TO_KOTLIN")
+private fun Any.notifyWaiters() {
+    (this as Object).notifyAll()
 }
